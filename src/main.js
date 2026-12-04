@@ -154,8 +154,19 @@ async function createRoom() {
     renderPlayers();
     updateLink();
   } catch (e) {
-    toast('Could not create room: ' + (e.message || 'network error'));
+    // offline / blocked: still let people play by generating a local room code
+    const code = Math.random().toString(36).slice(2, 7).toUpperCase();
+    state.roomCode = code;
+    state.mode = mode;
+    state.isHost = true;
+    state.localRoom = true;
+    $('roomCode').textContent = code;
+    showScreen('screen-wait');
+    renderPlayers();
+    toast('Offline room — chat/sync unavailable (' + (e.message || 'network') + ')');
+    return;
   }
+  state.localRoom = false;
 }
 
 async function joinRoom() {
@@ -164,7 +175,10 @@ async function joinRoom() {
   if (code.length < 4) return toast('Enter a room code');
   try {
     const room = await net.findRoom(code);
-    if (!room) return toast('No room with that code');
+    if (!room) {
+      toast(net.lastRoomError || 'No room with that code');
+      return;
+    }
     state.roomCode = code;
     state.mode = room.mode;
     state.isHost = false;
@@ -489,12 +503,19 @@ function renderHud(force, dt = 0) {
   pill.classList.toggle('prep', !running);
 
   const canLaunch = g.waveState === 'prep' && !g.gameOver;
+  const sub = running
+    ? `WAVE ${g.wave} · LIVE`
+    : canLaunch ? `WAVE ${g.wave + 1} · ${Math.ceil(g.countdown)}S`
+    : 'STANDBY';
+  const subShort = running ? `W${g.wave} LIVE` : canLaunch ? `W${g.wave + 1} · ${Math.ceil(g.countdown)}S` : 'STANDBY';
+  const s1 = $('btnWaveSub'), s2 = $('btnWaveSub2');
+  if (s1) s1.textContent = sub;
+  if (s2) s2.textContent = subShort;
   for (const id of ['btnWave', 'btnWave2']) {
     const b = $(id);
     if (!b) continue;
     b.disabled = !canLaunch;
-    b.classList.toggle('ready', canLaunch);
-    b.title = canLaunch ? `Launch wave ${g.wave + 1} (Space)` : running ? `Wave ${g.wave} active` : '';
+    b.title = canLaunch ? `Start wave ${g.wave + 1} (Space)` : running ? `Wave ${g.wave} active` : '';
   }
   for (const id of ['btnPause', 'btnPause2']) {
     const b = $(id);
@@ -887,8 +908,6 @@ function bindGameChrome() {
     b.onmouseenter = () => { sp.style.backgroundImage = `url('${hov}')`; };
     b.onmouseleave = () => { sp.style.backgroundImage = `url('${idle}')`; };
   };
-  paintIcon('btnWave', 'play');
-  paintIcon('btnWave2', 'play');
   paintIcon('btnPause', 'pause');
   paintIcon('btnPause2', 'pause');
 
@@ -998,6 +1017,13 @@ function renderPlayers() {
 
 // =================================================================== start
 function init() {
+  window.addEventListener('error', ev => {
+    console.error(ev.error || ev.message);
+    toast('Error: ' + String(ev.message || 'script failure').slice(0, 90));
+  });
+  window.addEventListener('unhandledrejection', ev => {
+    console.error(ev.reason);
+  });
   warmAtlas();
   boot();
   bindGameChrome();
