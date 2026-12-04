@@ -108,7 +108,9 @@ node -e "import('./src/game/engine.js').then(({Game})=>{const g=new Game({mode:'
 - `castale_presence` — heartbeat-based online roster, cleaned up via `castale_tidy()`
 - `castale_scores` — leaderboard shown on the results screen
 
-Supabase Realtime is used where available; every path (chat, presence, state, actions) also has a REST polling fallback so matches keep running on networks that block websockets.
+Supabase Realtime is used where available; every path (chat, presence, state, actions) also has a REST polling fallback so matches keep running on networks that block websockets. Chat additionally falls back to channel broadcasts, then to a local transcript with a visible "chat offline" notice, so a message is never silently dropped.
+
+> **Permissions note:** the castale tables need both RLS policies *and* table privileges for `anon`/`authenticated`. The migration `castale_grant_table_privileges` grants `SELECT, INSERT, UPDATE, DELETE` on all public tables plus `USAGE, SELECT` on sequences (and sets them as schema defaults). Without this, every chat insert is rejected.
 
 Credentials come from `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` if set, otherwise the bundled publishable project key.
 

@@ -269,7 +269,7 @@ function wireNet() {
     if (act.type === 'sell') g.sell(act.id);
     if (act.type === 'startWave') g.startWave();
   };
-  setInterval(() => net.pollChat(), 2500);
+  if (!state._chatTimer) state._chatTimer = setInterval(() => net.pollChat(), 2500);
 }
 
 // ============================================================== game screen
@@ -772,12 +772,14 @@ function wireChat() {
     const v = input.value.trim();
     if (!v) return;
     input.value = '';
-    if (state.roomCode) {
-      addChat(state.name || 'you', v, true);
-      const r = await net.sendChat(v);
-      if (!r.ok) toast('Message not delivered');
-    } else {
-      addChat(state.name || 'you', v, true);
+    addChat(state.name || 'you', v, true);
+    if (!state.roomCode) {
+      await net.sendChat(v);          // local transcript for solo
+      return;
+    }
+    const r = await net.sendChat(v);
+    if (!r.ok) {
+      toast('Chat offline — ' + (r.error || 'not delivered').slice(0, 60));
     }
   };
   $('chatSend').onclick = send;
@@ -785,14 +787,20 @@ function wireChat() {
     if (e.key === 'Enter') { e.stopPropagation(); send(); }
   });
   $('chatFab').onclick = () => toggleChat(!state.chatOpen);
+  const lobbyChat = $('chatFabLobby');
+  if (lobbyChat) lobbyChat.onclick = () => toggleChat(true);
   $('chatClose').onclick = () => toggleChat(false);
   $('chatBackdrop').onclick = () => toggleChat(false);
   document.querySelectorAll('[data-quick]').forEach(b => {
-    b.onclick = () => { input.value = b.dataset.quick; input.focus(); };
+    b.onclick = async () => {
+      input.value = b.dataset.quick;
+      await send();
+    };
   });
   window.addEventListener('keydown', e => {
-    const inGame = document.body.dataset.screen === 'screen-game';
-    if (e.key === 'Enter' && !state.chatOpen && inGame && document.activeElement.tagName !== 'INPUT') {
+    const screen = document.body.dataset.screen;
+    const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
+    if (e.key === 'Enter' && !state.chatOpen && !typing && screen !== 'screen-lobby') {
       toggleChat(true);
       e.preventDefault();
     }
