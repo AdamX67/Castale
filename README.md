@@ -55,12 +55,42 @@ Economy decisions matter: finishing a wave pays out, banked gold earns **interes
 
 ```
 index.html            screens: lobby, waiting room, game, results
-src/main.js           UI wiring, HUD, chat, multiplayer glue
+src/main.js           UI wiring, HUD, chat, multiplayer glue, unlock gating
 src/config.js         towers, enemies, waves, raid specs, map path
+src/sprites/atlas.js  procedural sprite atlas (towers, enemies, fx, UI buttons)
+src/game/entities.js  Tower / Enemy / projectile / particle classes (own draw + fps)
 src/game/engine.js    deterministic simulation (no DOM) — testable in Node
-src/game/render.js    canvas renderer (blueprint grid, neon lane, vector tower icons, effects)
+src/game/render.js    canvas renderer: backdrop, lane pulses, sprite compositing
 src/net.js            Supabase transport: realtime channel + REST fallback
 ```
+
+### Sprite system
+
+Every asset is drawn procedurally into an offscreen canvas at boot — no image files, no network fetches.
+
+| Asset | Detail |
+| --- | --- |
+| Tower platforms | 3 detail tiers each (rivets + service arc → fins + second tube ring → winged brackets + node ring), one per type: SPARK, CRYO, BLAST, RAIL |
+| Tower turrets | separate rotated sprite; layered on top of the platform, smoothly interpolated toward the closest enemy (angle lerp, never snaps) |
+| Enemy sheets | 6-frame animations per type — SCOUT (pulsating dart + jet trail), BRUTE (segmented hex chassis, armour plates lifting in sequence), SHIELDER (diamond hull inside a rotating energy field), SPLITTER (unstable sphere with orbiting debris) → two MINI spheres on death |
+| HP bars | drawn above enemies, green → amber → red by remaining health, with a slow drain shimmer |
+| Projectiles | SPARK electric beam with impact crackle, CRYO spinning ice crystal → frost-shatter shards, BLAST expanding fireball with ember + smoke trail, RAIL thick purple lance with screen flash, PULSE, TIDE, plus chain-lightning arcs |
+| Particles | pooled system (600+ concurrent) with per-kind sprites: spark, ember, smoke, shard, violet, tox, heal |
+| Path | animated pulse-lines travelling along every lane segment |
+| UI | HUD buttons rendered as neon sprites, cyan → magenta on hover; play/pause/speed icon buttons; locked overlay for gated towers |
+
+All sprite layers composite with `globalCompositeOperation = 'lighter'` over a pre-blurred bloom copy for the neon glow.
+
+### Unlocks
+
+**RAIL** starts locked (locked overlay icon on its shop card). Reaching wave 8 unlocks it through Supabase:
+
+```sql
+select public.castale_report_wave('playername', 8);
+-- → {"rail": true, "best_wave": 8}
+```
+
+Progress is checked on load with `castale_check_unlock` and mirrored to `localStorage` so solo play works offline.
 
 The simulation never touches the DOM, so it can be run headless for balance work:
 

@@ -222,6 +222,18 @@ export const net = {
   },
 
   // ---------------- results ----------------
+  async checkUnlock(name) {
+    const { data, error } = await supabase.rpc('castale_check_unlock', { p_name: name });
+    if (error) throw error;
+    return data;
+  },
+
+  async reportWave(name, wave) {
+    const { data, error } = await supabase.rpc('castale_report_wave', { p_name: name, p_wave: wave });
+    if (error) throw error;
+    return data;
+  },
+
   async reportScore(mode, wave, gold, result) {
     try {
       await supabase.from('castale_scores').insert({
