@@ -34,15 +34,24 @@ export const net = {
 
   // ---------------- rooms ----------------
   async createRoom(name, mode) {
+    // 1) atomic server-side allocation (works even if table INSERTs are locked down)
+    try {
+      const { data, error } = await supabase.rpc('castale_create_room', { p_name: name, p_mode: mode });
+      if (!error && data && data.code) return data.code;
+      if (error) this.lastRoomError = error.message;
+    } catch (e) { this.lastRoomError = e.message; }
+
+    // 2) fallback: client-side insert with retries
     for (let attempt = 0; attempt < 6; attempt++) {
       const code = randomCode();
       const { error } = await supabase.from('castale_rooms').insert({
         code, host_name: name, mode, status: 'lobby', player_count: 1
       });
       if (!error) return code;
-      if (!/duplicate|unique/i.test(error.message)) throw error;
+      this.lastRoomError = error.message;
+      if (!/duplicate|unique/i.test(error.message)) break;
     }
-    throw new Error('Could not allocate a room code');
+    throw new Error(this.lastRoomError || 'Room service unavailable');
   },
 
   async findRoom(code) {
@@ -65,7 +74,12 @@ export const net = {
     this.roomCode = code.toUpperCase();
     this.playerName = name;
     this._seenChat = new Set();
-    try { await supabase.rpc('castale_join_room', { p_code: this.roomCode, p_name: name }); } catch {}
+    try {
+      const { data, error } = await supabase.rpc('castale_join_room', { p_code: this.roomCode, p_name: name });
+      if (error) this.lastJoinError = error.message;
+      else if (data?.error === 'not_found') this.lastJoinError = 'Room not found';
+      else if (data?.error === 'full') this.lastJoinError = 'Room is full';
+    } catch (e) { this.lastJoinError = e.message; }
     await this._connectChannel();
     await this.loadHistory();
     await this._beat();

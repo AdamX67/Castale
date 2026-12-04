@@ -256,12 +256,14 @@ export class Enemy {
 
   draw(ctx, game) {
     const set = this.frames();
-    if (!set) return;
+    if (!set || !set.frames || !set.frames.length) { this.drawFallback(ctx); return; }
+    const probe = set.frames[0];
+    if (!probe || !probe.width) { this.drawFallback(ctx); return; }
     const idx = ((this.frame % ENEMY_FRAMES) + ENEMY_FRAMES) % ENEMY_FRAMES;
     const img = set.frames[idx];
     const halo = set.halos[idx];
 
-    const scale = (this.size / 34) * (this.boss ? 1.6 : 1);
+    const scale = (this.size / 27) * (this.boss ? 1.55 : 1);
     const w = img.width * scale;
     const h = img.height * scale;
     const bob = this.flying ? Math.sin(this.animT * 5) * 3 : 0;
@@ -279,7 +281,7 @@ export class Enemy {
     // additive sprite stack
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = 0.7;
     ctx.drawImage(halo, this.x - w / 2, y - h / 2, w, h);
     ctx.globalAlpha = 1;
     ctx.drawImage(img, this.x - w / 2, y - h / 2, w, h);
@@ -324,10 +326,28 @@ export class Enemy {
     this.drawHpBar(ctx, y - h * 0.42);
   }
 
+  // guaranteed-visible body if sprite assets failed to build
+  drawFallback(ctx) {
+    const r = Math.max(5, this.size * 0.9);
+    const y = this.y - (this.flying ? 8 : 0);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(this.x, y, 1, this.x, y, r * 1.9);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.45, this.color || '#ff6b81');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(this.x, y, r * 1.9, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    this.drawHpBar(ctx, y - r - 4);
+  }
+
   drawHpBar(ctx, top) {
     const pct = Math.max(0, Math.min(1, this.hp / this.maxHp));
-    const w = Math.max(16, this.size * 1.7);
-    const h = this.boss ? 4 : 3;
+    const w = Math.max(20, this.size * 2.0);
+    const h = this.boss ? 4.5 : 3.4;
     const x = this.x - w / 2;
     const y = top - h - 5;
 

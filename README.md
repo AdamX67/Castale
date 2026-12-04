@@ -49,6 +49,8 @@ Economy decisions matter: finishing a wave pays out, banked gold earns **interes
 | `Enter` | chat |
 | `Esc` | cancel |
 
+**Starting a wave** uses the START button (bottom dock or on-board controls) — its subtitle shows the wave number and countdown (`WAVE 3 · 12S`), switching to `WAVE 3 · LIVE` mid-wave and `STANDBY` when nothing can launch.
+
 **Chat** sits in a slide-out drawer: press <kbd>Enter</kbd> in game, with quick-chat chips for the usual coordination. Messages persist per room.
 
 ## Architecture
