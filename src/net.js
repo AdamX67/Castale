@@ -1,0 +1,266 @@
+import { createClient } from '@supabase/supabase-js';
+
+const URL = import.meta.env.VITE_SUPABASE_URL || 'https://lubgxdkteahfdyexxmph.supabase.co';
+const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  'sb_publishable_q_U-KPtI7BLrSVHw3XkkkQ_OFOPUppT';
+
+export const supabase = createClient(URL, KEY, {
+  realtime: { params: { eventsPerSecond: 20 } },
+  global: { headers: { 'x-application-name': 'castale' } }
+});
+
+// ---------------------------------------------------------------------------
+// Castale net layer
+//   Traffic flows: chat (table), presence (table + heartbeat), shared state
+//   (host -> state row, guests <- poll), guest actions (action rows, host tail).
+//   Realtime websockets are used when they work; otherwise every path falls
+//   back to REST polling so the game still runs on restrictive networks.
+// ---------------------------------------------------------------------------
+export const net = {
+  roomCode: null,
+  playerName: '',
+  channel: null,
+  realtime: false,
+  peers: [],
+  lastActionId: 0,
+  onChat: () => {},
+  onState: () => {},
+  onAction: () => {},
+  onPresence: () => {},
+  onStatus: () => {},
+  _timers: [],
+  _seenChat: new Set(),
+  invasion: null,
+
+  // ---------------- rooms ----------------
+  async createRoom(name, mode) {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const code = randomCode();
+      const { error } = await supabase.from('castale_rooms').insert({
+        code, host_name: name, mode, status: 'lobby', player_count: 1
+      });
+      if (!error) return code;
+      if (!/duplicate|unique/i.test(error.message)) throw error;
+    }
+    throw new Error('Could not allocate a room code');
+  },
+
+  async findRoom(code) {
+    const { data, error } = await supabase
+      .from('castale_rooms').select('*').eq('code', code.toUpperCase()).maybeSingle();
+    if (error) throw error;
+    return data;
+  },
+
+  async listRooms() {
+    await supabase.rpc('castale_tidy');
+    const { data, error } = await supabase
+      .from('castale_rooms').select('*').eq('status', 'lobby')
+      .order('created_at', { ascending: false }).limit(24);
+    if (error) throw error;
+    return data || [];
+  },
+
+  async join(code, name) {
+    this.roomCode = code.toUpperCase();
+    this.playerName = name;
+    this._seenChat = new Set();
+    try { await supabase.rpc('castale_join_room', { p_code: this.roomCode, p_name: name }); } catch {}
+    await this._connectChannel();
+    await this.loadHistory();
+    await this._beat();
+    this._timers.push(setInterval(() => this._beat(), 6000));
+    this._timers.push(setInterval(() => this.pollActions(), 900));
+    // state is applied by the host in main.js; polling only a side effect guard
+    return this.realtime;
+  },
+
+  async _connectChannel() {
+    const ch = supabase.channel('castale-' + this.roomCode, {
+      config: { presence: { key: this.playerName }, broadcast: { self: false } }
+    });
+    this.channel = ch;
+    ch.on('broadcast', { event: 'state' }, ({ payload }) => this.onState(payload));
+    ch.on('broadcast', { event: 'action' }, ({ payload }) => this.onAction(payload));
+    ch.on('postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'castale_messages', filter: `room_code=eq.${this.roomCode}` },
+      ({ new: row }) => this._emitChat(row));
+
+    await new Promise(resolve => {
+      const done = () => resolve();
+      ch.subscribe(status => {
+        if (status === 'SUBSCRIBED') {
+          this.realtime = true;
+          this.onStatus('realtime');
+          done();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          this.realtime = false;
+          this.onStatus('polling');
+          done();
+        }
+      });
+      setTimeout(() => { if (!this.realtime) { this.onStatus('polling'); done(); } }, 4000);
+    });
+  },
+
+  // ---------------- presence ----------------
+  async _beat() {
+    try {
+      await supabase.rpc('castale_heartbeat', { p_code: this.roomCode, p_name: this.playerName });
+      const { data } = await supabase.rpc('castale_room_players', { p_code: this.roomCode });
+      if (Array.isArray(data)) {
+        this.peers = data.map(r => ({ name: r.player_name, lastSeen: r.last_seen }));
+        this.onPresence(this.peers);
+      }
+    } catch (e) { /* offline-tolerant */ }
+  },
+
+  // ---------------- chat ----------------
+  async loadHistory() {
+    const { data } = await supabase.from('castale_messages')
+      .select('id,sender,body,created_at').eq('room_code', this.roomCode)
+      .order('created_at', { ascending: false }).limit(60);
+    const rows = (data || []).reverse();
+    this.chatHistory = rows;
+    for (const r of rows) this._emitChat(r, true);
+    this.lastChatAt = rows.length ? rows[rows.length - 1].created_at : new Date(0).toISOString();
+    return rows;
+  },
+
+  _emitChat(row, history = false) {
+    if (!row || this._seenChat.has(row.id)) return;
+    this._seenChat.add(row.id);
+    this.lastChatAt = row.created_at;
+    this.onChat({ id: row.id, sender: row.sender, body: row.body, at: row.created_at, history });
+  },
+
+  async sendChat(body) {
+    const clean = String(body || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+    if (!clean) return { ok: false };
+    const { data, error } = await supabase.from('castale_messages').insert({
+      room_code: this.roomCode, sender: this.playerName || 'anon', body: clean
+    }).select().maybeSingle();
+    if (error) {
+      // still show it locally so the player isn't left typing into a void
+      this.onChat({ id: 'local-' + Date.now(), sender: this.playerName || 'anon', body: clean, local: true });
+      return { ok: false, error: error.message };
+    }
+    if (data) this._emitChat(data);
+    return { ok: true };
+  },
+
+  async pollChat() {
+    if (!this.roomCode) return;
+    const { data } = await supabase.from('castale_messages')
+      .select('id,sender,body,created_at').eq('room_code', this.roomCode)
+      .gt('created_at', this.lastChatAt || new Date(0).toISOString())
+      .order('created_at', { ascending: true }).limit(40);
+    for (const r of data || []) this._emitChat(r);
+  },
+
+  // ---------------- shared state (host -> guests) ----------------
+  async sendState(snapshot, seat = 'host') {
+    if (!this.roomCode) return;
+    if (seat === 'host') {
+      supabase.from('castale_states').upsert({
+        room_code: this.roomCode, snapshot, updated_at: new Date().toISOString()
+      }).then(() => {});
+      this.broadcast('state', snapshot);
+    } else {
+      // guest board travels in the action stream (labelled with its author)
+      supabase.from('castale_actions').insert({
+        room_code: this.roomCode, by_name: this.playerName,
+        type: 'state', payload: snapshot, target: 'host'
+      }).then(() => {});
+      this.broadcast('state', snapshot);
+    }
+  },
+
+  async fetchState() {
+    if (!this.roomCode) return null;
+    const { data } = await supabase.from('castale_states')
+      .select('snapshot').eq('room_code', this.roomCode).maybeSingle();
+    return data?.snapshot || null;
+  },
+
+  broadcast(event, payload) {
+    if (this.channel && this.realtime) {
+      try { this.channel.send({ type: 'broadcast', event, payload }); } catch {}
+    }
+  },
+
+  // ---------------- actions (guests -> host) ----------------
+  async sendAction(action) {
+    if (!this.roomCode) return;
+    const { by, ...rest } = action;
+    const target = rest.target || 'host';
+    delete rest.target;
+    try {
+      const { data } = await supabase.from('castale_actions').insert({
+        room_code: this.roomCode, by_name: by || this.playerName,
+        type: action.type, payload: rest, target
+      }).select('id').maybeSingle();
+      if (data?.id) this.lastActionId = Math.max(this.lastActionId, data.id);
+    } catch {}
+    // guests mirror their board into the action stream so the host can see it
+    if (action.type === 'state') return;
+  },
+
+  async pollActions() {
+    if (!this.roomCode) return;
+    const { data } = await supabase.from('castale_actions')
+      .select('id,by_name,type,payload,target').eq('room_code', this.roomCode)
+      .gt('id', this.lastActionId).order('id', { ascending: true }).limit(60);
+    for (const row of data || []) {
+      this.lastActionId = Math.max(this.lastActionId, row.id);
+      if (row.type === 'state') {
+        if (this.ownerName && row.by_name === this.ownerName) this.onState(row.payload);
+        continue;
+      }
+      this.onAction({ ...row.payload, type: row.type, by: row.by_name, target: row.target, viaDb: true });
+    }
+  },
+
+  // ---------------- results ----------------
+  async reportScore(mode, wave, gold, result) {
+    try {
+      await supabase.from('castale_scores').insert({
+        player_name: this.playerName || 'anon', mode, wave_reached: wave,
+        gold_earned: gold, result
+      });
+    } catch {}
+  },
+
+  async leaderboard(mode) {
+    const { data } = await supabase.from('castale_scores').select('*')
+      .eq('mode', mode).order('wave_reached', { ascending: false })
+      .order('gold_earned', { ascending: false }).limit(8);
+    return data || [];
+  },
+
+  async setStatus(status) {
+    try { await supabase.rpc('castale_set_status', { p_code: this.roomCode, p_status: status }); } catch {}
+  },
+
+  async leave() {
+    for (const t of this._timers) clearInterval(t);
+    this._timers = [];
+    if (this.roomCode) {
+      try { await supabase.rpc('castale_leave_room', { p_code: this.roomCode }); } catch {}
+      try { await supabase.from('castale_presence').delete()
+        .eq('room_code', this.roomCode).eq('player_name', this.playerName); } catch {}
+    }
+    if (this.channel) { try { await supabase.removeChannel(this.channel); } catch {} }
+    this.channel = null;
+    this.realtime = false;
+    this.roomCode = null;
+    this.lastActionId = 0;
+  }
+};
+
+function randomCode() {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < 5; i++) s += letters[Math.floor(Math.random() * letters.length)];
+  return s;
+}
