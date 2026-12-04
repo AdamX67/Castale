@@ -96,6 +96,10 @@ export const net = {
     this.channel = ch;
     ch.on('broadcast', { event: 'state' }, ({ payload }) => this.onState(payload));
     ch.on('broadcast', { event: 'action' }, ({ payload }) => this.onAction(payload));
+    ch.on('broadcast', { event: 'chat' }, ({ payload }) => {
+      if (!payload) return;
+      this.onChat({ id: 'b-' + (payload.at || Date.now()) + (payload.body || '').slice(0, 8), sender: payload.sender, body: payload.body, at: payload.at, viaBroadcast: true });
+    });
     ch.on('postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'castale_messages', filter: `room_code=eq.${this.roomCode}` },
       ({ new: row }) => this._emitChat(row));
@@ -150,26 +154,56 @@ export const net = {
 
   async sendChat(body) {
     const clean = String(body || '').replace(/\s+/g, ' ').trim().slice(0, 240);
-    if (!clean) return { ok: false };
-    const { data, error } = await supabase.from('castale_messages').insert({
-      room_code: this.roomCode, sender: this.playerName || 'anon', body: clean
-    }).select().maybeSingle();
-    if (error) {
-      // still show it locally so the player isn't left typing into a void
-      this.onChat({ id: 'local-' + Date.now(), sender: this.playerName || 'anon', body: clean, local: true });
-      return { ok: false, error: error.message };
+    if (!clean) return { ok: false, error: 'empty' };
+    this.lastChatError = null;
+
+    // solo play: keep a local transcript so chat still works
+    if (!this.roomCode) {
+      this.localMessages = this.localMessages || [];
+      const msg = { id: 'local-' + Date.now(), sender: this.playerName || 'you', body: clean, at: new Date().toISOString() };
+      this.localMessages.push(msg);
+      if (this.localMessages.length > 100) this.localMessages.shift();
+      this.onChat(msg);
+      return { ok: true, local: true };
     }
-    if (data) this._emitChat(data);
-    return { ok: true };
+
+    let error = null;
+    try {
+      const res = await supabase.from('castale_messages').insert({
+        room_code: this.roomCode, sender: this.playerName || 'anon', body: clean
+      }).select().maybeSingle();
+      error = res.error;
+      if (!error && res.data) this._emitChat(res.data);
+      if (!error) { this.lastSentAt = new Date().toISOString(); return { ok: true }; }
+    } catch (e) { error = e; }
+
+    // fall back to the broadcast channel (works even if the table write is refused)
+    this.broadcast('chat', { sender: this.playerName || 'anon', body: clean });
+
+    // and try once more on a short delay in case it was a blip
+    try {
+      const retry = await supabase.from('castale_messages').insert({
+        room_code: this.roomCode, sender: this.playerName || 'anon', body: clean
+      }).select().maybeSingle();
+      if (!retry.error && retry.data) { this._emitChat(retry.data); return { ok: true, retried: true }; }
+    } catch {}
+
+    this.lastChatError = error?.message || 'send failed';
+    this.onChat({ id: 'local-' + Date.now(), sender: this.playerName || 'anon', body: clean, local: true });
+    return { ok: false, error: this.lastChatError };
   },
 
   async pollChat() {
     if (!this.roomCode) return;
-    const { data } = await supabase.from('castale_messages')
-      .select('id,sender,body,created_at').eq('room_code', this.roomCode)
-      .gt('created_at', this.lastChatAt || new Date(0).toISOString())
-      .order('created_at', { ascending: true }).limit(40);
-    for (const r of data || []) this._emitChat(r);
+    try {
+      const { data, error } = await supabase.from('castale_messages')
+        .select('id,sender,body,created_at').eq('room_code', this.roomCode)
+        .gt('created_at', this.lastChatAt || new Date(0).toISOString())
+        .order('created_at', { ascending: true }).limit(40);
+      if (error) { this.lastPollError = error.message; return; }
+      for (const r of data || []) this._emitChat(r);
+      this.lastPollError = null;
+    } catch (e) { this.lastPollError = e.message; }
   },
 
   // ---------------- shared state (host -> guests) ----------------
