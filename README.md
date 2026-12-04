@@ -17,15 +17,15 @@ Open the page, pick a name, then choose **Practice solo**, **Create room** or jo
 
 **Strategy first.** Seven towers, each with three upgrade levels and a distinct job:
 
-| Tower | Role |
-| --- | --- |
-| Archer Nest | cheap fast single-target, hits air |
-| Mortar | splash damage, ground only |
-| Frost Spire | slows whole pushes — the backbone of a holding line |
-| Tesla Coil | chains lightning across 4 targets |
-| Venom Spire | poison that **ignores armour** |
-| Ballista | huge range, pierces all armour, slow |
-| War Beacon | no attack — buffs damage & range of every tower around it |
+| Tower | Cost | Role |
+| --- | --- | --- |
+| **Spark** | 30 | fast single-target arcs, hits air |
+| **Cryo** | 50 | chills whole pushes — the backbone of a holding line |
+| **Tox** | 70 | poison that **ignores armour** |
+| **Blast** | 80 | splash shells, ground only |
+| **Buff** | 90 | no attack — boosts damage & range of towers in its field |
+| **Chain** | 100 | lightning that hops across 4 targets |
+| **Rail** | 120 | long range, pierces all armour, slow |
 
 Damage math is transparent: armour subtracts flat from most hits, so arrows bounce off Brutes and Shieldbearers while poison, mortars and ballistas don't care. Eight enemy types (runners, flyers, menders that heal their allies, splitters, bosses) arrive across 25 hand-tuned waves, then an endless scaled mode.
 
@@ -34,6 +34,20 @@ Economy decisions matter: finishing a wave pays out, banked gold earns **interes
 **Multiplayer**
 - **Co-op** — one shared treasury, one keep, everyone builds on the same board. The host simulates; guests send build/upgrade/wave actions.
 - **Versus** — both players defend their own keep against the same wave script, and can spend gold to send raids (Swarm, Armour, Air, Titan) at their rival. First keep to fall loses.
+
+**HUD** follows a neon tactical-console layout: wave + state pill and score up top, gold/lives at right, the tower dock along the bottom with hotkeys underneath.
+
+| Key | Action |
+| --- | --- |
+| `1`–`7` | select tower |
+| `Space` | launch wave |
+| `U` / `X` | upgrade / sell selected tower |
+| `F` | toggle ×2 speed |
+| `P` | pause |
+| `M` | mute |
+| `B` | open shop sheet |
+| `Enter` | chat |
+| `Esc` | cancel |
 
 **Chat** sits in a slide-out drawer: press <kbd>Enter</kbd> in game, with quick-chat chips for the usual coordination. Messages persist per room.
 
@@ -44,7 +58,7 @@ index.html            screens: lobby, waiting room, game, results
 src/main.js           UI wiring, HUD, chat, multiplayer glue
 src/config.js         towers, enemies, waves, raid specs, map path
 src/game/engine.js    deterministic simulation (no DOM) — testable in Node
-src/game/render.js    canvas renderer (grid, path, towers, projectiles, effects)
+src/game/render.js    canvas renderer (blueprint grid, neon lane, vector tower icons, effects)
 src/net.js            Supabase transport: realtime channel + REST fallback
 ```
 

@@ -3,48 +3,51 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-<title>Castale — strategy tower defence</title>
+<title>CASTALE — strategy tower defence</title>
 <meta name="description" content="Castale: a real-time multiplayer strategy tower defence game with in-game chat." />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
 </head>
 <body data-screen="screen-lobby">
 
-<!-- ================= LOBBY ================= -->
+<!-- ===================== LOBBY ===================== -->
 <section id="screen-lobby" class="screen active">
-  <div class="lobbyWrap">
-    <header class="brand">
-      <div class="logo">🏰</div>
+  <div class="lobbyShell">
+    <header class="lobbyHead">
+      <div class="mark">🏰</div>
       <div>
-        <h1>Castale</h1>
-        <p class="tagline">Strategy tower defence · real-time co-op &amp; versus · live chat</p>
+        <h1>CASTALE</h1>
+        <p class="tagline">STRATEGY TOWER DEFENCE · CO-OP &amp; VERSUS · LIVE CHAT</p>
       </div>
     </header>
 
     <div class="lobbyGrid">
       <div class="panel">
-        <label class="lbl">Your name</label>
-        <input id="nameInput" class="input" maxlength="16" placeholder="Warden" autocomplete="off" />
+        <label class="lbl">Callsign</label>
+        <input id="nameInput" class="input" maxlength="16" placeholder="AdamX0228" autocomplete="off" />
 
         <label class="lbl">Mode</label>
         <div class="modePick">
           <label class="modeOpt">
             <input type="radio" name="mode" value="coop" checked />
             <span class="modeCard">
-              <b>Co-op</b>
-              <small>One shared treasury, one keep. Build a line together.</small>
+              <b>CO-OP</b>
+              <small>One shared treasury, one core. Build the line together.</small>
             </span>
           </label>
           <label class="modeOpt">
             <input type="radio" name="mode" value="versus" />
             <span class="modeCard">
-              <b>Versus</b>
-              <small>Same map, same waves — spend gold to raid your rival.</small>
+              <b>VERSUS</b>
+              <small>Same waves, two cores — spend gold to raid your rival.</small>
             </span>
           </label>
         </div>
 
         <div class="lobbyActions">
-          <button id="btnSolo" class="btn ghost">Practice solo</button>
+          <button id="btnSolo" class="btn">Practice solo</button>
           <button id="btnCreate" class="btn primary">Create room</button>
         </div>
 
@@ -57,113 +60,159 @@
       <div class="panel">
         <div class="panelHead">
           <h3>Open rooms</h3>
-          <button class="btn tiny ghost" onclick="location.reload()">Refresh</button>
+          <button class="btn tiny" onclick="location.reload()">Refresh</button>
         </div>
         <div id="roomList" class="roomList"><div class="muted">Loading…</div></div>
         <div class="howto">
-          <h4>How to play</h4>
+          <h4>Briefing</h4>
           <ul>
-            <li>Pick a tower from the shop, click a grass tile to build.</li>
+            <li>Pick a tower from the dock, click an empty cell to place it.</li>
             <li>Click a built tower to upgrade (3 levels) or sell.</li>
-            <li>Hold <b>▶ Start wave</b> early for bonus gold; wait for interest.</li>
-            <li>Armour beats arrows — bring Mortar, Venom or Ballista.</li>
-            <li>Live chat is built in: press <kbd>Enter</kbd> in game.</li>
+            <li>Launch waves early for bonus gold; bank gold for interest.</li>
+            <li>Armour shrugs off Spark — bring <b>Blast</b>, <b>Tox</b> or <b>Rail</b>.</li>
+            <li>Chat: <kbd>Enter</kbd> in game, quick-chips included.</li>
           </ul>
         </div>
       </div>
     </div>
-    <p class="credit">Multiplayer runs on Supabase realtime · share the 5-letter code to invite friends.</p>
+    <p class="credit">MULTIPLAYER VIA SUPABASE REALTIME · SHARE THE 5-LETTER CODE</p>
   </div>
 </section>
 
-<!-- ================= LOBBY WAITING ================= -->
+<!-- ================== WAITING ROOM ================== -->
 <section id="screen-wait" class="screen">
-  <div class="lobbyWrap narrow">
-    <h2>Room <span id="roomCode" class="codeBig">—</span></h2>
+  <div class="lobbyShell narrow">
+    <h2>ROOM <span id="roomCode" class="codeBig">—</span></h2>
     <p class="muted" id="lobbyMode"></p>
     <div class="panel">
-      <h3>Players</h3>
+      <h3>Squad</h3>
       <div id="lobbyPlayers" class="players"></div>
     </div>
     <div class="lobbyActions" id="hostOnly">
-      <button id="btnCopy" class="btn ghost">Copy invite link</button>
-      <button id="btnLaunch" class="btn primary">Start match</button>
+      <button id="btnCopy" class="btn">Copy invite link</button>
+      <button id="btnLaunch" class="btn primary">Launch</button>
     </div>
-    <p id="guestNote" class="muted hidden">Waiting for the host to start the match…</p>
-    <button id="btnLeave" class="btn tiny ghost">Leave room</button>
+    <p id="guestNote" class="muted hidden">Waiting for the host to launch…</p>
+    <button id="btnLeave" class="btn tiny">Leave room</button>
   </div>
 </section>
 
-<!-- ================= GAME ================= -->
+<!-- ====================== GAME ====================== -->
 <section id="screen-game" class="screen">
-  <div class="gameShell">
-    <aside class="rail left">
-      <div class="statStrip">
-        <div class="stat"><span>Gold</span><b id="hudGold">0</b></div>
-        <div class="stat"><span>Lives</span><b id="hudLives">20</b></div>
-        <div class="stat"><span>Wave</span><b id="hudWave">0</b></div>
-        <div class="stat"><span>Kills</span><b id="hudKills">0</b></div>
+  <div class="gameRoot">
+    <!-- top bar -->
+    <header class="topBar">
+      <div class="tbLeft">
+        <span class="tbLabel">WAVE</span>
+        <span id="hudWave" class="tbWave">1</span>
+        <span id="hudState" class="pill">PREP</span>
       </div>
-      <div class="modeLine"><span id="modeLabel">Solo</span><span class="tag" id="roomTag">offline</span></div>
-      <div id="shop" class="shop"></div>
-      <div class="waveBox">
-        <button id="btnWave" class="btn primary wide">▶ Start wave</button>
-        <p id="wavePreview" class="wavePreview"></p>
-      </div>
-      <div id="raids" class="raids hidden"></div>
-    </aside>
 
-    <main class="boardWrap">
-      <canvas id="board" width="1012" height="644"></canvas>
+      <div class="tbCenter">
+        <div class="tbLabel">SCORE</div>
+        <div id="hudScore" class="score">0</div>
+        <div class="bestRow"><span class="tbLabel">BEST</span><b id="hudBest">0</b></div>
+      </div>
+
+      <div class="tbRight">
+        <div class="metric"><span class="coin">◉</span><b id="hudGold">0</b></div>
+        <div class="metric"><span class="core">⏺</span><b id="hudLives">20</b>
+          <span class="lifeBar"><i id="lifeFill"></i></span>
+        </div>
+        <button id="btnSound" class="iconBtn" title="Mute (M)">🔊</button>
+        <button id="btnShops" class="chipBtn" title="Shop (B)">▦ SHOPS <kbd>B</kbd></button>
+        <button class="chipBtn" id="btnProfile" title="Your callsign">👤 <span id="hudName">YOU</span></button>
+        <button id="btnSave" class="chipBtn" title="Save (Ctrl+S)">▣ SAVE</button>
+      </div>
+    </header>
+
+    <!-- board -->
+    <main class="boardStage">
+      <canvas id="board"></canvas>
       <div id="buildHint" class="buildHint"></div>
+      <div id="statusRibbon" class="ribbon hidden"></div>
+
       <button id="chatFab" class="chatFab" aria-label="Open chat">💬<span id="chatBadge" class="badge hidden">0</span></button>
-      <div class="boardBar">
-        <button id="btnPause" class="btn tiny ghost">Pause</button>
-        <button id="btnQuit" class="btn tiny ghost">Quit</button>
+      <div id="playerRows" class="squadChip"></div>
+      <div id="raids" class="raidBar hidden"></div>
+      <div id="inspectCard" class="inspectCard hidden"></div>
+      <div class="waveCtl">
+        <button id="btnWave" class="sqBtn primary" title="Launch wave (Space)">▶▶</button>
+        <button id="btnPause" class="sqBtn" title="Pause (P)">‖</button>
+        <button id="btnQuit" class="sqBtn quiet" title="Quit to lobby">✕</button>
       </div>
     </main>
 
-    <aside class="rail right">
-      <div class="panel tight">
-        <h4>Squad</h4>
-        <div id="playerRows" class="players small"></div>
+    <!-- shop dock + hotkeys -->
+    <footer class="dock">
+      <div id="shop" class="shopBar"></div>
+      <div class="dockRight">
+        <div id="waveInfo" class="waveInfo">WAVE 1 READY</div>
+        <div class="dockCtl">
+          <button id="btnSpeed" class="sqBtn" title="Speed (F)">»</button>
+          <button id="btnWave2" class="sqBtn primary" title="Launch wave (Space)">▶▶</button>
+          <button id="btnPause2" class="sqBtn" title="Pause (P)">‖</button>
+        </div>
       </div>
-      <div id="inspector" class="panel tight inspector"></div>
-    </aside>
+    </footer>
+
+    <div class="hotkeys">
+      <span><kbd>SPACE</kbd> LAUNCH</span>
+      <span><kbd>U</kbd> UPGRADE</span>
+      <span><kbd>X</kbd> SELL</span>
+      <span><kbd>1</kbd>–<kbd>7</kbd> TOWER</span>
+      <span><kbd>F</kbd> SPEED</span>
+      <span><kbd>P</kbd> PAUSE</span>
+      <span><kbd>M</kbd> MUTE</span>
+      <span><kbd>ENTER</kbd> CHAT</span>
+      <span><kbd>ESC</kbd> CANCEL</span>
+    </div>
   </div>
 
   <!-- chat drawer -->
   <div id="chatBackdrop" class="chatBackdrop"></div>
   <aside id="chatPanel" class="chatPanel">
     <header class="chatHead">
-      <h4>Room chat</h4>
-      <button id="chatClose" class="btn tiny ghost">✕</button>
+      <h4>ROOM CHAT</h4>
+      <button id="chatClose" class="iconBtn">✕</button>
     </header>
     <div id="chatLog" class="chatLog"></div>
     <div class="quick">
-      <button data-quick="Need air cover on the right!" class="chip">Air cover</button>
-      <button data-quick="Hold your gold — wave 10 boss." class="chip">Save gold</button>
-      <button data-quick="I'll build the frost line." class="chip">Frost line</button>
-      <button data-quick="GG! 🏰" class="chip">GG</button>
+      <button data-quick="Need air cover on the right!" class="chipQuick">Air cover</button>
+      <button data-quick="Hold your gold — boss wave." class="chipQuick">Save gold</button>
+      <button data-quick="I'll take the cryo line." class="chipQuick">Cryo line</button>
+      <button data-quick="GG! 🏰" class="chipQuick">GG</button>
     </div>
     <div class="chatInputRow">
       <input id="chatInput" class="input" placeholder="Message the room…" maxlength="240" autocomplete="off" />
       <button id="chatSend" class="btn primary">Send</button>
     </div>
   </aside>
+
+  <!-- shop overlay (B) -->
+  <div id="shopOverlay" class="overlay hidden">
+    <div class="sheet">
+      <header class="sheetHead">
+        <h3>SHOPS</h3>
+        <button id="shopClose" class="iconBtn">✕</button>
+      </header>
+      <p class="muted">Full tower catalogue — select one, then place it on the board.</p>
+      <div id="shopGrid" class="shopGrid"></div>
+    </div>
+  </div>
 </section>
 
-<!-- ================= GAME OVER ================= -->
+<!-- ==================== RESULTS ==================== -->
 <section id="screen-over" class="screen hidden">
   <div class="overCard">
-    <h2 id="goTitle">Victory</h2>
+    <h2 id="goTitle">VICTORY</h2>
     <p id="goSub" class="muted"></p>
     <div id="goStats" class="overStats"></div>
-    <h3>Leaderboard</h3>
+    <h3>TOP RUNS</h3>
     <div id="boardList" class="boardList"></div>
     <div class="lobbyActions">
       <button id="goAgain" class="btn primary">Play again</button>
-      <button id="goLobby" class="btn ghost">Back to lobby</button>
+      <button id="goLobby" class="btn">Back to lobby</button>
     </div>
   </div>
 </section>

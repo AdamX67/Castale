@@ -26,7 +26,11 @@ const state = {
   raf: 0,
   chatOpen: false,
   unread: 0,
-  link: 'offline'
+  link: 'offline',
+  speed: 1,
+  muted: false,
+  best: Number(localStorage.getItem('castale.best') || 0),
+  score: 0
 };
 
 // ================================================================== landing
@@ -137,10 +141,9 @@ async function joinRoom() {
 }
 
 function updateLink() {
-  const tag = $('roomTag');
-  if (tag) tag.textContent = state.roomCode
-    ? (state.link === 'realtime' ? 'live' : 'synced')
-    : 'offline';
+  if (!state.roomCode) return;
+  if (state.link === 'polling') showRibbon('SYNC: REST FALLBACK');
+  else if (state.link === 'realtime') showRibbon('SYNC: LIVE');
 }
 
 function wireNet() {
@@ -228,9 +231,13 @@ function beginGame() {
   renderInspector();
   renderHud(true);
   renderRaids();
-  $('modeLabel').textContent = state.mode === 'solo' ? 'Solo run'
-    : state.mode === 'coop' ? 'Co-op' : 'Versus';
+  state.score = 0;
+  state.speed = 1;
+  $('hudName').textContent = (state.name || 'YOU').toUpperCase();
+  $('hudBest').textContent = state.best;
+  $('btnSpeed').classList.remove('on');
   updateLink();
+  showRibbon(state.mode === 'solo' ? 'SOLO RUN' : (MODES[state.mode] || '').toUpperCase());
   clearChat();
   if (state.roomCode) {
     sysChat(`Match started in room ${state.roomCode} — ${MODES[state.mode]}`);
@@ -252,7 +259,11 @@ function loop() {
   const g = state.game;
   if (!g) return;
 
-  if (!state.uiPaused && !g.gameOver) g.tick(dt);
+  if (!state.uiPaused && !g.gameOver) {
+    const steps = state.speed > 1 ? 2 : 1;
+    for (let i = 0; i < steps; i++) if (!g.gameOver) g.tick(state.speed > 1 ? dt : dt);
+  }
+  state.score = g.kills * 10 + Math.max(0, g.wave - 1) * 120 + Math.floor(g.goldEarned);
 
   state.renderer.selected = state.selected;
   state.renderer.ghost = state.buildType ? state.hoverGhost : null;
@@ -323,6 +334,7 @@ function wireBoard() {
     if (state.buildType) { placeTower(tx, ty, state.buildType); return; }
     state.selected = null;
     renderInspector();
+    renderHud(true);
   });
   canvas.addEventListener('contextmenu', e => {
     e.preventDefault();
@@ -410,26 +422,51 @@ function renderHud(force, dt = 0) {
   lastHud += dt;
   if (!force && lastHud < 0.08) return;
   lastHud = 0;
+
+  $('hudWave').textContent = g.wave;
   $('hudGold').textContent = Math.floor(g.gold);
   $('hudLives').textContent = g.lives;
-  $('hudWave').textContent = g.wave + '/' + WAVES.length;
-  $('hudKills').textContent = g.kills;
-
-  const nextBtn = $('btnWave');
-  if (g.waveState === 'prep' && !g.gameOver) {
-    nextBtn.disabled = false;
-    nextBtn.innerHTML = `▶ Start wave ${g.wave + 1} <span class="cd">${Math.ceil(g.countdown)}s</span>`;
-  } else if (g.waveState === 'running') {
-    nextBtn.disabled = true;
-    nextBtn.innerHTML = `Wave ${g.wave} in progress…`;
-  } else {
-    nextBtn.disabled = true;
-    nextBtn.textContent = '—';
+  $('lifeFill').style.width = Math.max(0, Math.min(100, (g.lives / 20) * 100)) + '%';
+  $('hudScore').textContent = state.score.toLocaleString();
+  if (state.score > state.best) {
+    state.best = state.score;
+    localStorage.setItem('castale.best', String(state.best));
   }
-  const preview = WAVES[Math.min(g.wave, WAVES.length - 1)];
-  $('wavePreview').textContent = g.waveState === 'prep'
-    ? describeWave(preview, g.wave + 1)
-    : 'Incoming: ' + describeWave(WAVES[Math.min(g.wave - 1, WAVES.length - 1)], g.wave);
+  $('hudBest').textContent = state.best.toLocaleString();
+
+  const pill = $('hudState');
+  const running = g.waveState === 'running';
+  pill.textContent = running ? 'ASSAULT' : g.gameOver ? 'ENDED' : 'PREP';
+  pill.classList.toggle('prep', !running);
+
+  const canLaunch = g.waveState === 'prep' && !g.gameOver;
+  for (const id of ['btnWave', 'btnWave2']) {
+    const b = $(id);
+    if (!b) continue;
+    b.disabled = !canLaunch;
+    b.title = canLaunch ? `Launch wave ${g.wave + 1} (Space)` : running ? `Wave ${g.wave} active` : '';
+  }
+  for (const id of ['btnPause', 'btnPause2']) {
+    const b = $(id);
+    if (b) b.textContent = state.uiPaused ? '▶' : '‖';
+  }
+
+  const next = WAVES[Math.min(g.wave, WAVES.length - 1)];
+  const info = running
+    ? `WAVE ${g.wave} ACTIVE · ${g.enemies.length} HOSTILES`
+    : canLaunch ? `WAVE ${g.wave + 1} READY · ${Math.ceil(g.countdown)}s`
+    : 'STANDING BY';
+  $('waveInfo').textContent = info;
+  $('waveInfo').title = describeWave(next, g.wave + 1);
+
+  // per-tower affordability
+  const shop = $('shop');
+  if (shop) {
+    for (const card of shop.children) {
+      const def = TOWERS[card.dataset.key];
+      if (def) card.classList.toggle('poor', g.gold < def.cost);
+    }
+  }
   if (state.selected != null) renderInspector();
 }
 
@@ -438,88 +475,105 @@ function describeWave(w, n) {
   const counts = {};
   for (const [type, count] of w.groups) counts[type] = (counts[type] || 0) + count;
   const parts = Object.entries(counts).map(([k, v]) => `${v}× ${k}`);
-  return `W${n}: ${parts.join(', ')}${w.note ? ' · ' + w.note : ''}`;
+  return `WAVE ${n}: ${parts.join(', ')}${w.note ? ' · ' + w.note : ''}`;
 }
 
 function renderShop() {
-  const box = $('shop');
-  box.innerHTML = '';
-  TOWER_ORDER.forEach(key => {
-    const def = TOWERS[key];
-    const card = el('button', 'shopCard' + (state.buildType === key ? ' active' : ''));
-    card.dataset.key = key;
-    card.innerHTML = `<span class="glyph">${def.glyph}</span>
-      <span class="sName">${def.name}</span>
-      <span class="sCost">${def.cost}g</span>`;
-    card.title = def.desc;
-    card.onclick = () => {
-      state.buildType = state.buildType === key ? null : key;
-      state.selected = null;
-      renderShop();
-      renderInspector();
-    };
-    box.appendChild(card);
-  });
-  const g = state.game;
-  if (!g) return;
-  for (const card of box.children) {
-    const def = TOWERS[card.dataset.key];
-    card.classList.toggle('poor', g.gold < def.cost);
+  const bar = $('shop');
+  if (bar) {
+    bar.innerHTML = '';
+    TOWER_ORDER.forEach((key, i) => {
+      const def = TOWERS[key];
+      const card = el('button', 'towerCard' + (state.buildType === key ? ' active' : ''));
+      card.dataset.key = key;
+      card.style.setProperty('--accent', def.color);
+      card.title = def.desc;
+      card.innerHTML = `<span class="tkey">${i + 1}</span>
+        <span class="tg">${def.glyph}</span>
+        <span class="tn">${def.name}</span>
+        <span class="tc">${def.cost}</span>`;
+      card.onclick = () => selectTower(key);
+      bar.appendChild(card);
+    });
   }
+  const grid = $('shopGrid');
+  if (grid) {
+    grid.innerHTML = '';
+    TOWER_ORDER.forEach(key => {
+      const def = TOWERS[key];
+      const tile = el('button', 'shopTile');
+      tile.style.setProperty('--accent', def.color);
+      tile.innerHTML = `<div class="stHead"><span style="color:${def.color}">${def.glyph}</span>
+        <b>${def.name}</b><span class="stCost">${def.cost}g</span></div>
+        <small>${def.desc}</small>`;
+      tile.onclick = () => { selectTower(key); toggleShops(false); };
+      grid.appendChild(tile);
+    });
+  }
+  renderHud(true);
+}
+
+function selectTower(key) {
+  state.buildType = state.buildType === key ? null : key;
+  state.selected = null;
+  renderShop();
+  renderInspector();
 }
 
 function renderInspector() {
   const g = state.game;
-  const box = $('inspector');
-  if (!box) return;
+  const card = $('inspectCard');
+  if (!card) return;
   const t = g?.towers.find(o => o.id === state.selected);
-  if (!t) {
-    box.innerHTML = `<div class="muted">Click a built tower to upgrade or sell it.<br/><br/>
-      <b>Strategy tips</b><br/>
-      · Armour shrugs off arrows — use <b>Mortar</b>, <b>Venom</b> or <b>Ballista</b>.<br/>
-      · Frost slows, Tesla chains. Mix them at corners.<br/>
-      · A <b>War Beacon</b> buffs every tower around it.<br/>
-      · Call waves early for bonus gold; wait between waves for interest.</div>`;
-    return;
-  }
+  if (!t) { card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
   const def = TOWERS[t.type];
   const st = g.towerStats(t);
   const cost = g.upgradeCost(t.id);
   const sup = g.supportBonus(t);
-  box.innerHTML = `
-    <div class="inspHead"><span class="glyph">${def.glyph}</span>
-      <div><b>${def.name}</b><div class="muted">Level ${t.level + 1}/3</div></div>
+  card.innerHTML = `
+    <div class="inspHead"><span class="glyph" style="color:${def.color}">${def.glyph}</span>
+      <div><b>${def.name}</b><div class="muted" style="font-size:11px">LV ${t.level + 1}/3</div></div>
     </div>
     <div class="stats">
-      <div><span>Damage</span><b>${Math.round(st.dmg)}</b></div>
-      <div><span>Rate</span><b>${st.rate.toFixed(2)}/s</b></div>
-      <div><span>Range</span><b>${(st.range / TILE).toFixed(1)}</b></div>
+      <div><span>DMG</span><b>${Math.round(st.dmg)}</b></div>
+      <div><span>RATE</span><b>${st.rate.toFixed(2)}</b></div>
+      <div><span>RANGE</span><b>${(st.range / TILE).toFixed(1)}</b></div>
       <div><span>DPS</span><b>${Math.round(st.dmg * st.rate)}</b></div>
     </div>
-    ${sup.dmg ? `<div class="buff">+${Math.round(sup.dmg * 100)}% damage from nearby beacons</div>` : ''}
+    ${sup.dmg ? `<div class="buff">+${Math.round(sup.dmg * 100)}% FROM RELAYS</div>` : ''}
     <div class="inspActions">
       <button id="btnUpgrade" class="btn primary" ${cost == null || g.gold < cost ? 'disabled' : ''}>
-        ${cost == null ? 'Max level' : `Upgrade · ${cost}g`}</button>
-      <button id="btnSell" class="btn danger">Sell · ${g.sellValue(t.id)}g</button>
+        ${cost == null ? 'MAX' : `UPGRADE ${cost}g`}</button>
+      <button id="btnSell" class="btn danger">SELL ${g.sellValue(t.id)}g</button>
     </div>`;
-  $('btnUpgrade').onclick = () => {
-    const r = g.upgrade(t.id);
-    if (!r.ok) return toast(r.msg);
-    if (state.roomCode) net.sendAction({ type: 'upgrade', id: t.id, by: state.name });
-    renderShop();
-  };
-  $('btnSell').onclick = () => {
-    g.sell(t.id);
-    if (state.roomCode) net.sendAction({ type: 'sell', id: t.id, by: state.name });
-    state.selected = null;
-    renderInspector();
-    renderShop();
-  };
+  $('btnUpgrade').onclick = () => doUpgrade();
+  $('btnSell').onclick = () => doSell();
+}
+
+function doUpgrade() {
+  const g = state.game;
+  if (!g || state.selected == null) return;
+  const r = g.upgrade(state.selected);
+  if (!r.ok) return toast(r.msg);
+  if (state.roomCode) net.sendAction({ type: 'upgrade', id: state.selected, by: state.name });
+  renderShop();
+  renderInspector();
+}
+
+function doSell() {
+  const g = state.game;
+  if (!g || state.selected == null) return;
+  g.sell(state.selected);
+  if (state.roomCode) net.sendAction({ type: 'sell', id: state.selected, by: state.name });
+  state.selected = null;
+  renderInspector();
+  renderShop();
 }
 
 function renderRaids() {
   const box = $('raids');
-  if (!box) return;
+  if (!box) return; // versus raid panel lives in the shop sheet
   box.innerHTML = '';
   box.classList.toggle('hidden', state.mode !== 'versus');
   if (state.mode !== 'versus') return;
@@ -534,11 +588,20 @@ function renderRaids() {
         const target = state.owner === state.name ? 'guest' : 'host';
         net.sendAction({ type: 'raid', kind: key, by: state.name, target });
       }
-      sysChat(`${state.name} launched ${spec.label.replace('Raid: ', '')} raid at the enemy keep!`);
+      sysChat(`${state.name} launched ${spec.label.replace('Raid: ', '')} raid at the enemy core!`);
       renderHud(true);
     };
     box.appendChild(b);
   }
+}
+
+function showRibbon(text) {
+  const r = $('statusRibbon');
+  if (!r) return;
+  r.textContent = text;
+  r.classList.remove('hidden');
+  clearTimeout(state._ribbonT);
+  state._ribbonT = setTimeout(() => r.classList.add('hidden'), 3200);
 }
 
 function renderPlayerRows(g) {
@@ -552,13 +615,15 @@ function renderPlayerRows(g) {
       <span class="pLives">${g ? g.lives : '-'} ❤</span>`;
     box.appendChild(me);
     const them = el('div', 'pRow');
-    const rivalName = state.owner === state.name ? (state.players.find(p => p.name !== state.name)?.name || 'Opponent') : state.owner;
+    const rivalName = state.owner === state.name
+      ? (state.players.find(p => p.name !== state.name)?.name || 'Opponent')
+      : state.owner;
     them.innerHTML = `<span class="dot"></span><span class="pName">${escapeHtml(rivalName)}</span>
       <span class="pLives">${rival ? rival.lives : '?'} ❤</span>`;
     box.appendChild(them);
-    const waveRow = el('div', 'miniNote');
-    waveRow.textContent = rival ? `Rival: wave ${rival.wave} · ${rival.kills} kills` : 'Waiting for rival…';
-    box.appendChild(waveRow);
+    const note = el('div', 'miniNote');
+    note.textContent = rival ? `RIVAL W${rival.wave} · ${rival.kills} KILLS` : 'WAITING FOR RIVAL…';
+    box.appendChild(note);
     return;
   }
   const list = state.players.length ? state.players : [{ name: state.name }];
@@ -570,6 +635,12 @@ function renderPlayerRows(g) {
       <span class="pGold">${g ? Math.floor(g.gold / Math.max(1, list.length)) : 0}g ea</span>`;
     box.appendChild(row);
   }
+}
+
+function toggleShops(force) {
+  const o = $('shopOverlay');
+  const open = force === undefined ? o.classList.contains('hidden') : force;
+  o.classList.toggle('hidden', !open);
 }
 
 // ===================================================================== chat
@@ -631,14 +702,6 @@ function wireChat() {
       e.preventDefault();
     }
     if (e.key === 'Escape') toggleChat(false);
-    if (e.key === ' ' && inGame && !state.chatOpen && document.activeElement.tagName !== 'INPUT') {
-      e.preventDefault();
-      const g = state.game;
-      if (g && g.waveState === 'prep' && !g.gameOver) {
-        g.startWave();
-        if (state.roomCode) net.sendAction({ type: 'startWave', by: state.name });
-      }
-    }
   });
 }
 
@@ -712,22 +775,53 @@ function escapeHtml(s) {
 }
 
 function bindGameChrome() {
-  $('btnWave').onclick = () => {
+  const launch = () => {
     const g = state.game;
-    if (!g) return;
+    if (!g || g.gameOver) return;
+    if (g.waveState !== 'prep') return;
     if (state.roomCode && !state.isHost) {
       net.sendAction({ type: 'startWave', by: state.name });
-      return toast('Asked the host to start');
+      return toast('Asked the host to launch');
     }
     g.startWave();
     if (state.roomCode) net.sendAction({ type: 'startWave', by: state.name });
+    renderHud(true);
   };
-  $('btnPause').onclick = () => {
+  const pause = () => {
     state.uiPaused = !state.uiPaused;
-    $('btnPause').textContent = state.uiPaused ? 'Resume' : 'Pause';
+    renderHud(true);
   };
+  const speed = () => {
+    state.speed = state.speed > 1 ? 1 : 2;
+    $('btnSpeed').classList.toggle('on', state.speed > 1);
+    $('btnSpeed').textContent = state.speed > 1 ? '»»' : '»';
+    toast(state.speed > 1 ? 'Speed ×2' : 'Speed ×1');
+  };
+  const mute = () => {
+    state.muted = !state.muted;
+    $('btnSound').textContent = state.muted ? '🔇' : '🔊';
+  };
+
+  $('btnWave').onclick = launch;
+  $('btnWave2').onclick = launch;
+  $('btnPause').onclick = pause;
+  $('btnPause2').onclick = pause;
+  $('btnSpeed').onclick = speed;
+  $('btnSound').onclick = mute;
   $('btnQuit').onclick = () => teardownToLobby();
   $('btnLeave').onclick = () => teardownToLobby();
+  $('btnShops').onclick = () => toggleShops();
+  $('shopClose').onclick = () => toggleShops(false);
+  $('shopOverlay').onclick = e => { if (e.target.id === 'shopOverlay') toggleShops(false); };
+  $('btnProfile').onclick = () => toast(state.name ? 'Callsign: ' + state.name : 'Set a callsign in the lobby');
+  $('btnSave').onclick = () => {
+    if (!state.game) return;
+    const save = state.game.snapshot();
+    save.mode = state.mode;
+    localStorage.setItem('castale.save', JSON.stringify(save));
+    toast('Progress saved');
+  };
+
   $('goAgain').onclick = () => {
     $('screen-over').classList.remove('active');
     $('screen-over').classList.add('hidden');
@@ -741,7 +835,7 @@ function bindGameChrome() {
     teardownToLobby();
   };
   $('btnLaunch').onclick = () => {
-    if (!state.isHost) return toast('Only the host can start');
+    if (!state.isHost) return toast('Only the host can launch');
     beginGame();
     if (state.roomCode) net.sendAction({ type: 'start', by: state.name });
   };
@@ -750,6 +844,25 @@ function bindGameChrome() {
     try { await navigator.clipboard.writeText(link); toast('Invite link copied'); }
     catch { toast(state.roomCode); }
   };
+
+  // ---- global hotkeys ----
+  window.addEventListener('keydown', e => {
+    const inGame = document.body.dataset.screen === 'screen-game';
+    const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
+    if (e.key === 'Escape') { toggleChat(false); toggleShops(false); }
+    if (!inGame || typing) return;
+    if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); $('btnSave').click(); return; }
+    const k = e.key.toLowerCase();
+    if (/^[1-7]$/.test(k)) { selectTower(TOWER_ORDER[Number(k) - 1]); return; }
+    if (k === 'u') { e.preventDefault(); doUpgrade(); return; }
+    if (k === 'x') { e.preventDefault(); doSell(); return; }
+    if (k === 'f') { speed(); return; }
+    if (k === 'p') { pause(); return; }
+    if (k === 'm') { mute(); return; }
+    if (k === 'b') { toggleShops(); return; }
+    if (k === 'c') { toggleChat(!state.chatOpen); return; }
+    if (e.key === ' ') { e.preventDefault(); launch(); }
+  });
 }
 
 async function teardownToLobby() {
