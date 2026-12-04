@@ -3,6 +3,7 @@ import { Game, posAlongPath } from './game/engine.js';
 import { Renderer } from './game/render.js';
 import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, isBuildable } from './config.js';
 import { net } from './net.js';
+import { warmAtlas, buttonDataURL, iconButtonSprite, lockOverlaySprite } from './sprites/atlas.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -30,7 +31,9 @@ const state = {
   speed: 1,
   muted: false,
   best: Number(localStorage.getItem('castale.best') || 0),
-  score: 0
+  score: 0,
+  unlocks: { rail: false },
+  bestWave: Number(localStorage.getItem('castale.bestWave') || 0)
 };
 
 // ================================================================== landing
@@ -51,10 +54,52 @@ function boot() {
   $('joinCode').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().slice(0, 5); });
   $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
 
+  refreshUnlocks();
   refreshRooms();
   setInterval(() => {
     if (document.body.dataset.screen === 'screen-lobby') refreshRooms();
   }, 9000);
+}
+
+async function refreshUnlocks() {
+  const name = state.name || localStorage.getItem('castale.name') || '';
+  // local fallback first so single-player works offline
+  if (state.bestWave >= 8) state.unlocks.rail = true;
+  if (!name) return;
+  try {
+    const u = await net.checkUnlock(name);
+    if (u) {
+      state.unlocks.rail = !!u.rail;
+      state.bestWave = Math.max(state.bestWave, u.best_wave || 0);
+      renderShop();
+    }
+  } catch { /* offline tolerated */ }
+}
+
+let lastReportedWave = 0;
+async function reportWave(wave) {
+  if (wave <= lastReportedWave) return;
+  lastReportedWave = wave;
+  if (wave > state.bestWave) {
+    state.bestWave = wave;
+    localStorage.setItem('castale.bestWave', String(wave));
+  }
+  if (state.bestWave >= 8 && !state.unlocks.rail) {
+    state.unlocks.rail = true;
+    toast('RAIL unlocked');
+    showRibbon('RAIL TOWER UNLOCKED');
+    renderShop();
+  }
+  const name = state.name;
+  if (!name) return;
+  try {
+    const u = await net.reportWave(name, wave);
+    if (u && u.rail && !state.unlocks.rail) {
+      state.unlocks.rail = true;
+      toast('RAIL unlocked via Supabase');
+      renderShop();
+    }
+  } catch { /* offline tolerated */ }
 }
 
 function needName() {
@@ -306,6 +351,8 @@ function wireBoard() {
     const g = state.game;
     if (!g) return;
     const { tx, ty } = state.renderer.toTile(e.clientX, e.clientY);
+    const under = g.towers.find(t => t.x === tx && t.y === ty);
+    state.renderer.hoverTower = under ? under.id : null;
     if (state.buildType) {
       const has = g.towers.some(t => t.x === tx && t.y === ty);
       let reason = '';
@@ -356,6 +403,7 @@ function wireBoard() {
 }
 
 function placeTower(x, y, type) {
+  if (isLocked(type)) return toast('RAIL unlocks at wave 8');
   const g = state.game;
   const r = g.build(x, y, type);
   if (!r.ok) return toast(r.msg);
@@ -424,6 +472,7 @@ function renderHud(force, dt = 0) {
   lastHud = 0;
 
   $('hudWave').textContent = g.wave;
+  if (g.wave > 0) reportWave(g.wave);
   $('hudGold').textContent = Math.floor(g.gold);
   $('hudLives').textContent = g.lives;
   $('lifeFill').style.width = Math.max(0, Math.min(100, (g.lives / 20) * 100)) + '%';
@@ -444,11 +493,12 @@ function renderHud(force, dt = 0) {
     const b = $(id);
     if (!b) continue;
     b.disabled = !canLaunch;
+    b.classList.toggle('ready', canLaunch);
     b.title = canLaunch ? `Launch wave ${g.wave + 1} (Space)` : running ? `Wave ${g.wave} active` : '';
   }
   for (const id of ['btnPause', 'btnPause2']) {
     const b = $(id);
-    if (b) b.textContent = state.uiPaused ? '▶' : '‖';
+    if (b) b.classList.toggle('on', state.uiPaused);
   }
 
   const next = WAVES[Math.min(g.wave, WAVES.length - 1)];
@@ -484,15 +534,30 @@ function renderShop() {
     bar.innerHTML = '';
     TOWER_ORDER.forEach((key, i) => {
       const def = TOWERS[key];
-      const card = el('button', 'towerCard' + (state.buildType === key ? ' active' : ''));
+      const locked = isLocked(key);
+      const card = el('button', 'towerCard' + (state.buildType === key ? ' active' : '') + (locked ? ' locked' : ''));
       card.dataset.key = key;
-      card.style.setProperty('--accent', def.color);
-      card.title = def.desc;
-      card.innerHTML = `<span class="tkey">${i + 1}</span>
-        <span class="tg">${def.glyph}</span>
-        <span class="tn">${def.name}</span>
-        <span class="tc">${def.cost}</span>`;
-      card.onclick = () => selectTower(key);
+      card.style.setProperty('--accent', locked ? '#5b6480' : def.color);
+      card.title = locked ? 'Locked — reach wave 8 to unlock Rail' : def.desc;
+      const img = buttonDataURL(def.name, { hover: false, locked, w: 148, h: 56 });
+      const imgHover = buttonDataURL(def.name, { hover: true, locked, w: 148, h: 56 });
+      card.innerHTML = `
+        <span class="tkey">${i + 1}</span>
+        <span class="tsprite" style="background-image:url('${img}')"></span>
+        <span class="tinfo"><span class="tc">${locked ? '🔒 LOCKED' : def.cost + 'G'}</span></span>
+        ${locked ? '<span class="lockIc"></span>' : ''}`;
+      card._hoverImg = imgHover;
+      card._idleImg = img;
+      const sprite = card.querySelector('.tsprite');
+      card.onmouseenter = () => { sprite.style.backgroundImage = `url('${imgHover}')`; };
+      card.onmouseleave = () => { sprite.style.backgroundImage = `url('${img}')`; };
+      card.onclick = () => {
+        if (locked) {
+          toast(`RAIL unlocks at wave 8 — best so far: W${state.bestWave}`);
+          return;
+        }
+        selectTower(key);
+      };
       bar.appendChild(card);
     });
   }
@@ -501,19 +566,28 @@ function renderShop() {
     grid.innerHTML = '';
     TOWER_ORDER.forEach(key => {
       const def = TOWERS[key];
-      const tile = el('button', 'shopTile');
-      tile.style.setProperty('--accent', def.color);
-      tile.innerHTML = `<div class="stHead"><span style="color:${def.color}">${def.glyph}</span>
-        <b>${def.name}</b><span class="stCost">${def.cost}g</span></div>
-        <small>${def.desc}</small>`;
-      tile.onclick = () => { selectTower(key); toggleShops(false); };
+      const locked = isLocked(key);
+      const tile = el('button', 'shopTile' + (locked ? ' locked' : ''));
+      tile.style.setProperty('--accent', locked ? '#5b6480' : def.color);
+      const img = buttonDataURL(def.name, { locked, w: 190, h: 54 });
+      tile.innerHTML = `<span class="tileSprite" style="background-image:url('${img}')"></span>
+        <small>${locked ? 'Locked — survive to wave 8 to unlock.' : def.desc}</small>`;
+      tile.onclick = () => {
+        if (locked) return toast('RAIL unlocks at wave 8');
+        selectTower(key); toggleShops(false);
+      };
       grid.appendChild(tile);
     });
   }
   renderHud(true);
 }
 
+function isLocked(key) {
+  return key === 'rail' && !state.unlocks.rail;
+}
+
 function selectTower(key) {
+  if (isLocked(key)) return toast('RAIL unlocks at wave 8');
   state.buildType = state.buildType === key ? null : key;
   state.selected = null;
   renderShop();
@@ -794,7 +868,7 @@ function bindGameChrome() {
   const speed = () => {
     state.speed = state.speed > 1 ? 1 : 2;
     $('btnSpeed').classList.toggle('on', state.speed > 1);
-    $('btnSpeed').textContent = state.speed > 1 ? '»»' : '»';
+    $('btnSpeed').classList.toggle('speed2', state.speed > 1);
     toast(state.speed > 1 ? 'Speed ×2' : 'Speed ×1');
   };
   const mute = () => {
@@ -802,11 +876,36 @@ function bindGameChrome() {
     $('btnSound').textContent = state.muted ? '🔇' : '🔊';
   };
 
+  // paint sprite buttons
+  const paintIcon = (id, kind) => {
+    const b = $(id);
+    if (!b) return;
+    const idle = iconButtonSprite(kind, { hover: false })?.toDataURL();
+    const hov = iconButtonSprite(kind, { hover: true })?.toDataURL();
+    b.innerHTML = `<span class="icSprite" style="background-image:url('${idle}')"></span>`;
+    const sp = b.querySelector('.icSprite');
+    b.onmouseenter = () => { sp.style.backgroundImage = `url('${hov}')`; };
+    b.onmouseleave = () => { sp.style.backgroundImage = `url('${idle}')`; };
+  };
+  paintIcon('btnWave', 'play');
+  paintIcon('btnWave2', 'play');
+  paintIcon('btnPause', 'pause');
+  paintIcon('btnPause2', 'pause');
+
   $('btnWave').onclick = launch;
   $('btnWave2').onclick = launch;
   $('btnPause').onclick = pause;
   $('btnPause2').onclick = pause;
-  $('btnSpeed').onclick = speed;
+  const spd = $('btnSpeed');
+  if (spd) {
+    const idle = iconButtonSprite('speed', { hover: false })?.toDataURL();
+    const hov = iconButtonSprite('speed', { hover: true })?.toDataURL();
+    spd.innerHTML = `<span class="icSprite" style="background-image:url('${idle}')"></span>`;
+    const sp = spd.querySelector('.icSprite');
+    spd.onmouseenter = () => { sp.style.backgroundImage = `url('${hov}')`; };
+    spd.onmouseleave = () => { sp.style.backgroundImage = `url('${idle}')`; };
+  }
+  spd.onclick = speed;
   $('btnSound').onclick = mute;
   $('btnQuit').onclick = () => teardownToLobby();
   $('btnLeave').onclick = () => teardownToLobby();
@@ -899,6 +998,7 @@ function renderPlayers() {
 
 // =================================================================== start
 function init() {
+  warmAtlas();
   boot();
   bindGameChrome();
   wireChat();

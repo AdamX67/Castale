@@ -3,6 +3,9 @@ import {
   TOWERS, UPGRADE_COST, ENEMIES, WAVES, RAID_SENDERS,
   START_GOLD_COOP, START_GOLD_VERSUS, START_LIVES, TOWER_ALIASES
 } from '../config.js';
+import {
+  Tower, Enemy, Particles, SparkBeam, RailBeam, CryoCrystal, BlastShell, ToxGlob
+} from './entities.js';
 
 let uid = 1;
 const nextId = () => uid++;
@@ -68,6 +71,7 @@ export class Game {
     this.goldEarned = 0;
     this.leaks = 0;
     this.log = [];
+    this.particles = new Particles();
     this.raidQueue = [];
     this.pendingRaids = [];
     this.rival = null;
@@ -92,11 +96,9 @@ export class Game {
     if (this.gold < def.cost) return { ok: false, msg: 'Not enough gold' };
     this.gold -= def.cost;
     const c = tileCenter(x, y);
-    this.towers.push({
-      id: nextId(), x, y, px: c.x, py: c.y, type, level: 0,
-      cd: 0, angle: -Math.PI / 2, spent: def.cost
-    });
+    this.towers.push(new Tower({ id: nextId(), x, y, type, level: 0 }));
     this.post('ring', null, c.x, c.y);
+    this.particles.spawn('spark', c.x, c.y, { count: 14, speed: 130, life: 0.45, size: 9 });
     return { ok: true };
   }
 
@@ -179,19 +181,17 @@ export class Game {
     const pts = flying ? AIR : GROUND_PATH;
     const scale = this.waveHpScale || 1;
     const hp = Math.round(def.hp * (this.wave > 1 ? 1 + (this.wave - 1) * 0.066 : 1) * scale);
-    const e = {
+    const e = new Enemy({
       id: nextId(), type, flying,
       dist: 0, hp, maxHp: hp,
       speed: def.speed * TILE * 0.62 * (1 + Math.min(0.14, this.wave * 0.004)),
       armor: def.armor, baseArmor: def.armor,
       baseSpeed: def.speed * TILE * 0.62,
-      slowT: 0, slowAmt: 0,
-      poisonT: 0, poisonDps: 0,
       size: def.size, color: def.color, name: def.name,
       x: pts[0].x, y: pts[0].y,
       pathLen: flying ? AIR_LEN : GROUND_LEN,
-      hitFlash: 0, healPulse: 0, boss: !!def.boss
-    };
+      boss: !!def.boss
+    });
     this.enemies.push(e);
   }
 
@@ -224,6 +224,8 @@ export class Game {
     this.updateEnemies(dt);
     this.updateTowers(dt);
     this.updateProjectiles(dt);
+    this.particles.update(dt);
+    for (const t of this.towers) t.update(dt, this);
 
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const e = this.effects[i];
@@ -266,8 +268,7 @@ export class Game {
         e.hp -= p;
         if (e.hp <= 0) { this.killEnemy(i, true); continue; }
       }
-      if (e.hitFlash > 0) e.hitFlash -= dt;
-      if (e.healPulse > 0) e.healPulse -= dt;
+      e.updateSprite(dt);
 
       // healer aura
       if (ENEMIES[e.type].aura) {
@@ -343,12 +344,10 @@ export class Game {
       if (st.rate <= 0) continue;
       t.cd -= dt;
       const target = this.pickTarget(t, st);
-      if (target) {
-        t.angle = Math.atan2(target.y - t.py, target.x - t.px);
-        if (t.cd <= 0) {
-          this.fire(t, st, target);
-          t.cd = 1 / st.rate;
-        }
+      if (target && t.cd <= 0) {
+        this.fire(t, st, target);
+        t.cd = 1 / st.rate;
+        t.recoil = 1;
       }
     }
   }
@@ -366,15 +365,12 @@ export class Game {
   }
 
   fire(t, st, target) {
-    if (t.type === 'cannon') {
-      this.projectiles.push({
-        id: nextId(), kind: 'shell', x: t.px, y: t.py,
-        tx: target.x, ty: target.y, speed: 620, dmg: st.dmg, splash: st.splash * TILE,
-        life: 2
-      });
+    const from = { x: t.px, y: t.py };
+    if (t.type === 'blast') {
+      this.projectiles.push(new BlastShell(from, { x: target.x, y: target.y }, st.dmg, st.splash * TILE));
       return;
     }
-    if (t.type === 'tesla') {
+    if (t.type === 'chain') {
       const hits = [target];
       let cur = target;
       for (let i = 1; i < st.chain; i++) {
@@ -387,34 +383,63 @@ export class Game {
         if (!nxt) break;
         hits.push(nxt); cur = nxt;
       }
-      const points = [{ x: t.px, y: t.py }, ...hits.map(h => ({ x: h.x, y: h.y }))];
+      let prev = from;
       for (let i = 0; i < hits.length; i++) {
+        this.projectiles.push(new SparkBeam(prev, { x: hits[i].x, y: hits[i].y }, '#c4a6ff'));
+        this.particles.spawn('spark', hits[i].x, hits[i].y, { count: 5, speed: 110, life: 0.3, size: 8 });
+        prev = { x: hits[i].x, y: hits[i].y };
         this.damage(hits[i], st.dmg * (i === 0 ? 1 : 0.72), st, true);
       }
-      this.projectiles.push({ id: nextId(), kind: 'arc', points, life: 0.16, maxLife: 0.16 });
       return;
     }
-    if (t.type === 'frost') {
-      this.damage(target, st.dmg, st, true);
-      target.slowAmt = Math.max(target.slowAmt, st.slow * (1 + t.level * 0.1));
-      target.slowT = st.slowTime;
-      this.projectiles.push({ id: nextId(), kind: 'tracer', x1: t.px, y1: t.py, x2: target.x, y2: target.y, life: 0.12, maxLife: 0.12, color: '#7fd6f0' });
+    if (t.type === 'cryo') {
+      this.projectiles.push(new CryoCrystal(from, target, st.dmg, st));
       return;
     }
-    if (t.type === 'venom') {
-      this.damage(target, st.dmg, st, true);
-      target.poisonT = st.dotTime;
-      target.poisonDps = Math.max(target.poisonDps, st.dot);
-      this.projectiles.push({ id: nextId(), kind: 'tracer', x1: t.px, y1: t.py, x2: target.x, y2: target.y, life: 0.12, maxLife: 0.12, color: '#a3e635' });
+    if (t.type === 'tox') {
+      this.projectiles.push(new ToxGlob(from, target, st.dmg, st));
       return;
     }
-    // arrow / sniper: instant tracer
+    if (t.type === 'rail') {
+      this.projectiles.push(new RailBeam(from, { x: target.x, y: target.y }));
+      this.particles.spawn('violet', target.x, target.y, { count: 12, speed: 170, life: 0.4, size: 12 });
+      this.post('flash', null, target.x, target.y);
+      this.damage(target, st.dmg, st, false);
+      return;
+    }
+    // spark
+    this.projectiles.push(new SparkBeam(from, { x: target.x, y: target.y }, '#6fe3ff'));
+    this.particles.spawn('spark', target.x, target.y, { count: 4, speed: 90, life: 0.25, size: 7 });
     this.damage(target, st.dmg, st, false);
-    this.projectiles.push({
-      id: nextId(), kind: 'tracer', x1: t.px, y1: t.py, x2: target.x, y2: target.y,
-      life: t.type === 'sniper' ? 0.22 : 0.1, maxLife: t.type === 'sniper' ? 0.22 : 0.1,
-      color: t.type === 'sniper' ? '#ffd166' : '#d9f99d', thick: t.type === 'sniper'
-    });
+  }
+
+  // ---- impact hooks used by projectile classes ----
+  onCryoImpact(shot) {
+    const st = shot.st || { slow: 0.42, slowTime: 1.7 };
+    for (const e of this.enemies) {
+      if (dist2(e, shot) > (TILE * 0.85) ** 2) continue;
+      this.damage(e, shot.dmg, { air: true, ground: true }, true);
+      e.slowAmt = Math.max(e.slowAmt, st.slow || 0.42);
+      e.slowT = st.slowTime || 1.7;
+    }
+    this.particles.spawn('shard', shot.x, shot.y, { count: 14, speed: 170, life: 0.55, size: 11, gravity: 240 });
+    this.effects.push({ id: nextId(), kind: 'frost', x: shot.x, y: shot.y, life: 0.4, maxLife: 0.4 });
+  }
+
+  onBlastImpact(shell) {
+    this.splashDamage(shell.tx, shell.ty, shell.splash, shell.dmg);
+    this.particles.spawn('ember', shell.tx, shell.ty, { count: 18, speed: 210, life: 0.6, size: 15, gravity: 140 });
+    this.particles.spawn('smoke', shell.tx, shell.ty, { count: 10, speed: 80, life: 0.9, size: 26, lift: 20 });
+    this.effects.push({ id: nextId(), kind: 'fire', x: shell.tx, y: shell.ty, life: 0.35, maxLife: 0.35 });
+  }
+
+  onToxImpact(glob) {
+    this.damage(glob.target, glob.dmg, { air: true, ground: true }, true);
+    if (glob.target && !glob.target.dead) {
+      glob.target.poisonT = (glob.st && glob.st.dotTime) || 3;
+      glob.target.poisonDps = Math.max(glob.target.poisonDps, (glob.st && glob.st.dot) || 10);
+    }
+    this.particles.spawn('tox', glob.x, glob.y, { count: 10, speed: 110, life: 0.5, size: 10 });
   }
 
   damage(e, amount, st, ignoreArmor) {
@@ -438,42 +463,33 @@ export class Game {
     this.kills++;
     this.post('float', '+' + bounty, e.x, e.y - 10);
     this.effects.push({ id: nextId(), kind: 'burst', x: e.x, y: e.y, life: 0.35, maxLife: 0.35, color: e.color, size: e.size });
+    this.particles.spawn(e.type === 'splitter' ? 'ember' : 'spark', e.x, e.y,
+      { count: e.boss ? 26 : 12, speed: e.boss ? 240 : 150, life: 0.5, size: e.boss ? 16 : 10 });
     this.enemies.splice(index, 1);
 
     if (def.splits) {
       for (let i = 0; i < def.splits; i++) {
         const hp = Math.round(e.maxHp * 0.32);
-        this.enemies.push({
+        const mini = new Enemy({
           id: nextId(), type: 'spawnling', flying: false,
           dist: Math.max(0, e.dist - 6 + i * 12),
           hp, maxHp: hp, speed: e.speed * 1.15, armor: 0,
           baseSpeed: e.speed * 1.15,
-          slowT: 0, slowAmt: 0, poisonT: 0, poisonDps: 0,
-          size: 7, color: '#e9d5ff', name: 'Spawnling', x: e.x, y: e.y,
-          pathLen: GROUND_LEN, hitFlash: 0, healPulse: 0
+          size: 8, color: '#ff8fa3', name: 'Spawnling', x: e.x, y: e.y,
+          pathLen: GROUND_LEN
         });
+        this.enemies.push(mini);
       }
+      this.particles.spawn('ember', e.x, e.y, { count: 16, speed: 200, life: 0.55, size: 12 });
     }
   }
 
   updateProjectiles(dt) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      p.life -= dt;
-      if (p.kind === 'shell') {
-        const dx = p.tx - p.x, dy = p.ty - p.y;
-        const d = Math.hypot(dx, dy);
-        if (d < 8) {
-          this.splashDamage(p.tx, p.ty, p.splash, p.dmg);
-          this.effects.push({ id: nextId(), kind: 'burst', x: p.tx, y: p.ty, life: 0.3, maxLife: 0.3, color: '#fdba74', size: 18 });
-          this.projectiles.splice(i, 1);
-          continue;
-        }
-        const step = Math.min(d, p.speed * dt);
-        p.x += (dx / d) * step;
-        p.y += (dy / d) * step;
-      }
-      if (p.life <= 0) this.projectiles.splice(i, 1);
+      if (p.dead) { this.projectiles.splice(i, 1); continue; }
+      if (typeof p.update === 'function') p.update(dt, this);
+      if (p.dead) this.projectiles.splice(i, 1);
     }
   }
 
