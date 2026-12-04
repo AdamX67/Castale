@@ -1,7 +1,7 @@
 import {
   TILE, COLS, ROWS, PATH, AIR_PATH, PATH_TILES, isBuildable,
   TOWERS, UPGRADE_COST, ENEMIES, WAVES, RAID_SENDERS,
-  START_GOLD_COOP, START_GOLD_VERSUS, START_LIVES
+  START_GOLD_COOP, START_GOLD_VERSUS, START_LIVES, TOWER_ALIASES
 } from '../config.js';
 
 let uid = 1;
@@ -84,6 +84,7 @@ export class Game {
   canAfford(n) { return this.gold >= n; }
 
   build(x, y, type) {
+    type = TOWER_ALIASES[type] || type;
     const def = TOWERS[type];
     if (!def) return { ok: false, msg: 'Unknown tower' };
     if (!isBuildable(x, y)) return { ok: false, msg: 'Cannot build there' };
@@ -177,7 +178,7 @@ export class Game {
     const flying = !!def.flying;
     const pts = flying ? AIR : GROUND_PATH;
     const scale = this.waveHpScale || 1;
-    const hp = Math.round(def.hp * (this.wave > 1 ? 1 + (this.wave - 1) * 0.062 : 1) * scale);
+    const hp = Math.round(def.hp * (this.wave > 1 ? 1 + (this.wave - 1) * 0.066 : 1) * scale);
     const e = {
       id: nextId(), type, flying,
       dist: 0, hp, maxHp: hp,
@@ -233,11 +234,11 @@ export class Game {
 
   endWave() {
     const w = WAVES[Math.min(this.wave - 1, WAVES.length - 1)];
-    const reward = Math.round((w.reward || 30) * (this.wave > WAVES.length ? 1.3 : 1));
+    const reward = Math.round((w.reward || 30) * (this.wave > WAVES.length ? 1.3 : 1) * 1.35);
     this.gold += reward;
     this.goldEarned += reward;
     // interest: 5% of bank, cap 40 — rewards saving
-    const interest = Math.min(40, Math.floor(this.gold * 0.05));
+    const interest = Math.min(55, Math.floor(this.gold * 0.06));
     this.gold += interest;
     this.goldEarned += interest;
     this.interest = interest;
@@ -431,7 +432,7 @@ export class Game {
     const e = this.enemies[index];
     if (!e) return;
     const def = ENEMIES[e.type];
-    const bounty = def.gold;
+    const bounty = Math.round(def.gold * 1.25);
     this.gold += bounty;
     this.goldEarned += bounty;
     this.kills++;
@@ -519,4 +520,4 @@ function mode_(m) { return m === 'coop' ? 'coop' : m === 'versus' ? 'versus' : '
 
 function posAlongPath(flying, dist) { return pointAt(flying ? AIR : GROUND_PATH, dist); }
 
-export { GROUND_PATH, AIR, GROUND_LEN, COLS, ROWS, PATH_TILES, TILE, RAID_SENDERS, posAlongPath };
+export { GROUND_PATH, AIR, GROUND_LEN, COLS, ROWS, PATH_TILES, TILE, RAID_SENDERS, posAlongPath, pointAt };

@@ -1,15 +1,15 @@
 // ---- Castale: strategy tower defence -------------------------------------
-export const TILE = 46;
-export const COLS = 22;
-export const ROWS = 14;
+export const TILE = 44;
+export const COLS = 30;
+export const ROWS = 16;
 
 // Path in tile coordinates (centres). Ground enemies walk it left to right.
 export const PATH = [
-  [-1, 2], [4, 2], [4, 7], [9, 7], [9, 2], [14, 2],
-  [14, 11], [18, 11], [18, 5], [22, 5]
+  [-1, 2], [10, 2], [10, 6], [22, 6], [22, 10], [8, 10], [8, 13], [26, 13]
 ];
-// Air units cut the corner straight to the keep.
-export const AIR_PATH = [[-1, 2], [22, 5]];
+// Air units hover over the same corridors but skip the final switchback,
+// so ground-side towers can still cover them.
+export const AIR_PATH = [[-1, 2], [10, 2], [10, 6], [22, 6], [22, 10], [26, 13]];
 
 function lineTiles(a, b) {
   const out = [];
@@ -37,80 +37,86 @@ export const isBuildable = (x, y) =>
 
 // ---- towers ---------------------------------------------------------------
 export const TOWERS = {
-  arrow: {
-    name: 'Archer Nest', cost: 60, glyph: '🏹', color: '#7dd3a0',
-    desc: 'Cheap, fast single-target arrows. Hits air. Weak vs armour.',
+  spark: {
+    name: 'Spark', cost: 30, glyph: '⚡', tech: 'tesla', color: '#7fd6f0',
+    desc: 'Fast single-target arcs. Cheap enough to line every corner.',
+    air: true, ground: true,
     levels: [
-      { dmg: 11, rate: 1.7, range: 3.2, pierce: 0 },
-      { dmg: 18, rate: 1.9, range: 3.6, pierce: 2 },
-      { dmg: 29, rate: 2.2, range: 4.0, pierce: 4 }
-    ],
-    air: true, ground: true
-  },
-  cannon: {
-    name: 'Mortar', cost: 100, glyph: '💥', color: '#f0a35e',
-    desc: 'Splash damage over an area. Ground only — pair with air cover.',
-    splash: 1.15, air: false, ground: true,
-    levels: [
-      { dmg: 30, rate: 0.55, range: 3.1, pierce: 0 },
-      { dmg: 48, rate: 0.6, range: 3.4, pierce: 2 },
-      { dmg: 76, rate: 0.68, range: 3.8, pierce: 4 }
+      { dmg: 7, rate: 1.9, range: 3.1, pierce: 0 },
+      { dmg: 12, rate: 2.1, range: 3.4, pierce: 1 },
+      { dmg: 19, rate: 2.4, range: 3.8, pierce: 2 }
     ]
   },
-  frost: {
-    name: 'Frost Spire', cost: 80, glyph: '❄️', color: '#7fd6f0',
-    desc: 'Chills enemies, slowing them. The backbone of any holding line.',
-    slow: 0.45, slowTime: 1.6, air: true, ground: true,
+  blast: {
+    name: 'Blast', cost: 80, glyph: '💥', tech: 'cannon', color: '#ffb066',
+    desc: 'Splash shells over an area. Ground only — cover it against air.',
+    splash: 1.1, air: false, ground: true,
     levels: [
-      { dmg: 7, rate: 1.0, range: 2.9, pierce: 0 },
-      { dmg: 12, rate: 1.1, range: 3.2, pierce: 1 },
-      { dmg: 19, rate: 1.25, range: 3.6, pierce: 2 }
+      { dmg: 28, rate: 0.6, range: 3.0, pierce: 0 },
+      { dmg: 44, rate: 0.65, range: 3.3, pierce: 2 },
+      { dmg: 70, rate: 0.72, range: 3.7, pierce: 4 }
     ]
   },
-  tesla: {
-    name: 'Tesla Coil', cost: 140, glyph: '⚡', color: '#c9a0ff',
-    desc: 'Chains lightning between up to 4 targets. Excellent vs swarms.',
-    chain: 4, air: true, ground: true,
+  cryo: {
+    name: 'Cryo', cost: 50, glyph: '✳️', tech: 'frost', color: '#8fd0ff',
+    desc: 'Chills every enemy it touches, stacking with anything nearby.',
+    slow: 0.42, slowTime: 1.7, air: true, ground: true,
     levels: [
-      { dmg: 17, rate: 1.1, range: 2.6, pierce: 0 },
-      { dmg: 26, rate: 1.2, range: 2.9, pierce: 1 },
-      { dmg: 40, rate: 1.35, range: 3.2, pierce: 2 }
+      { dmg: 5, rate: 1.0, range: 2.8, pierce: 0 },
+      { dmg: 9, rate: 1.1, range: 3.1, pierce: 1 },
+      { dmg: 15, rate: 1.25, range: 3.5, pierce: 2 }
     ]
   },
-  sniper: {
-    name: 'Ballista', cost: 160, glyph: '🎯', color: '#ffd166',
-    desc: 'Huge range, ignores all armour. Slow. Kill priority targets.',
+  rail: {
+    name: 'Rail', cost: 120, glyph: '⌁', tech: 'sniper', color: '#ff9ad5',
+    desc: 'Long-range railgun. Ignores armour entirely. Prioritise heavies.',
     pierceAll: true, air: true, ground: true,
     levels: [
-      { dmg: 62, rate: 0.42, range: 6.0, pierce: 99 },
-      { dmg: 100, rate: 0.46, range: 6.8, pierce: 99 },
-      { dmg: 165, rate: 0.5, range: 7.6, pierce: 99 }
+      { dmg: 58, rate: 0.42, range: 6.2, pierce: 99 },
+      { dmg: 92, rate: 0.46, range: 7.0, pierce: 99 },
+      { dmg: 150, rate: 0.5, range: 7.8, pierce: 99 }
     ]
   },
-  venom: {
-    name: 'Venom Spire', cost: 110, glyph: '☠️', color: '#a3e635',
-    desc: 'Poisons for damage over time. Poison ignores armour entirely.',
-    dot: 11, dotTime: 3.0, air: true, ground: true,
+  chain: {
+    name: 'Chain', cost: 100, glyph: '➰', tech: 'tesla2', color: '#b98cff',
+    desc: 'Lightning that hops between four targets. Ideal vs swarms.',
+    chain: 4, air: true, ground: true,
     levels: [
-      { dmg: 5, rate: 0.8, range: 2.8, pierce: 0, dot: 11 },
-      { dmg: 8, rate: 0.9, range: 3.1, pierce: 0, dot: 19 },
-      { dmg: 12, rate: 1.0, range: 3.5, pierce: 0, dot: 30 }
+      { dmg: 16, rate: 1.1, range: 2.6, pierce: 0 },
+      { dmg: 25, rate: 1.2, range: 2.9, pierce: 1 },
+      { dmg: 38, rate: 1.35, range: 3.2, pierce: 2 }
     ]
   },
-  beacon: {
-    name: 'War Beacon', cost: 120, glyph: '📯', color: '#f472b6',
-    desc: 'Support. Buffs damage and range of nearby towers. No attack.',
-    support: { dmg: 0.25, range: 0.15, radius: 2.6 }, air: true, ground: true,
+  tox: {
+    name: 'Tox', cost: 70, glyph: '☣️', tech: 'venom', color: '#a3e635',
+    desc: 'Poison damage over time. Poison ignores armour completely.',
+    dot: 10, dotTime: 3.0, air: true, ground: true,
     levels: [
-      { dmg: 0, rate: 0, range: 2.6, pierce: 0 },
-      { dmg: 0, rate: 0, range: 3.0, pierce: 0 },
-      { dmg: 0, rate: 0, range: 3.4, pierce: 0 }
+      { dmg: 4, rate: 0.8, range: 2.7, pierce: 0, dot: 10 },
+      { dmg: 7, rate: 0.9, range: 3.0, pierce: 0, dot: 17 },
+      { dmg: 11, rate: 1.0, range: 3.4, pierce: 0, dot: 27 }
+    ]
+  },
+  buff: {
+    name: 'Buff', cost: 90, glyph: '📡', tech: 'beacon', color: '#f472b6',
+    desc: 'Support relay. Boosts damage and range of towers in its field.',
+    support: { dmg: 0.22, range: 0.14, radius: 2.5 }, air: true, ground: true,
+    levels: [
+      { dmg: 0, rate: 0, range: 2.5, pierce: 0 },
+      { dmg: 0, rate: 0, range: 2.9, pierce: 0 },
+      { dmg: 0, rate: 0, range: 3.3, pierce: 0 }
     ]
   }
 };
 
-export const TOWER_ORDER = ['arrow', 'frost', 'cannon', 'tesla', 'venom', 'sniper', 'beacon'];
-export const UPGRADE_COST = { arrow: 55, cannon: 95, frost: 75, tesla: 130, venom: 105, sniper: 150, beacon: 110 };
+export const TOWER_ORDER = ['spark', 'blast', 'cryo', 'rail', 'chain', 'tox', 'buff'];
+export const UPGRADE_COST = { spark: 45, blast: 85, cryo: 65, rail: 130, chain: 110, tox: 80, buff: 95 };
+
+// legacy aliases so older links/decks keep working
+export const TOWER_ALIASES = {
+  arrow: 'spark', cannon: 'blast', frost: 'cryo', tesla: 'chain',
+  sniper: 'rail', venom: 'tox', beacon: 'buff'
+};
 
 // ---- enemies --------------------------------------------------------------
 export const ENEMIES = {
@@ -143,12 +149,12 @@ export const WAVES = [
   { groups: [['shield', 4, 1.5], ['splitter', 4, 1.2]], reward: 42 },
   { groups: [['runner', 18, 0.35]], reward: 42 },
   { groups: [['boss', 2, 4.0], ['grunt', 12, 0.6]], reward: 70 },
-  { groups: [['flyer', 14, 0.45], ['healer', 2, 1.6]], reward: 46 },
+  { groups: [['flyer', 10, 0.55], ['healer', 2, 1.8]], reward: 46 },
   { groups: [['shield', 5, 1.2], ['brute', 8, 0.8]], reward: 46 },
   { groups: [['splitter', 8, 0.9], ['healer', 3, 1.4]], reward: 48 },
   { groups: [['runner', 22, 0.3], ['flyer', 8, 0.6]], reward: 50 },
   { groups: [['boss', 2, 3.0], ['shield', 6, 1.2]], reward: 80, note: '★ Warlord x2' },
-  { groups: [['brute', 12, 0.7], ['healer', 4, 1.2]], reward: 52 },
+  { groups: [['brute', 10, 0.8], ['healer', 3, 1.3]], reward: 52 },
   { groups: [['shield', 8, 0.9], ['flyer', 10, 0.5]], reward: 54 },
   { groups: [['splitter', 12, 0.6], ['runner', 16, 0.4]], reward: 56 },
   { groups: [['brute', 14, 0.55], ['shield', 6, 0.9], ['flyer', 10, 0.5]], reward: 60 },
@@ -169,4 +175,3 @@ export const START_GOLD_VERSUS = 220;
 export const START_LIVES = 20;
 
 // ---- shop / ui helpers ----------------------------------------------------
-export const TOWER_ORDER_UI = TOWER_ORDER;
