@@ -61,6 +61,11 @@ function boot() {
   }
   // the admin gate resolves asynchronously once the session loads
   document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state._cloudPending) {
+      state._cloudPending = false;
+      const data = readSave();
+      if (data) pushCloudSave(data, 'now');
+    }
     if (document.hidden) {
       if (state.game && !state.game.gameOver && !state.roomCode) writeSave();
       syncProgress();
@@ -180,15 +185,57 @@ function wireCheats() {
 // ================================================================ saving
 const SAVE_KEY = 'castale.save.v1';
 
-function writeSave(g = state.game) {
+function writeSave(g = state.game, { cloud = 'debounce' } = {}) {
   if (!g || g.gameOver) return null;
   const data = g.serialize();
   data.savedAt = Date.now();
   data.name = state.name;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
-    return data;
-  } catch { return null; }
+  } catch { /* storage blocked — cloud may still work */ }
+  if (cloud !== false) pushCloudSave(data, cloud);
+  return data;
+}
+
+// ---- cloud (Supabase) saves ------------------------------------------------
+let _cloudTimer = null;
+let _cloudBusy = false;
+
+function pushCloudSave(data, mode = 'debounce') {
+  if (!account?.isSignedIn) return;
+  const send = async () => {
+    if (_cloudBusy) return;
+    _cloudBusy = true;
+    try {
+      const { error } = await supabase.rpc('castale_save_game', { p_save: data });
+      state.cloudState = error ? 'offline' : 'synced';
+      if (error) state._cloudPending = true;
+    } catch {
+      state.cloudState = 'offline';
+      state._cloudPending = true;
+    } finally {
+      _cloudBusy = false;
+      paintResume();
+    }
+  };
+  if (mode === 'now') { clearTimeout(_cloudTimer); send(); return; }
+  // debounce: autosave fires often, so the network call is rate-limited
+  if (_cloudTimer) return;
+  _cloudTimer = setTimeout(() => { _cloudTimer = null; send(); }, 6000);
+}
+
+async function pullCloudSave() {
+  if (!account?.isSignedIn) return;
+  try {
+    const { data, error } = await supabase.rpc('castale_load_game');
+    if (error || !data) return;
+    const local = readSave();
+    // whichever is newer wins, so a stale cloud row can't undo local progress
+    if (local && (local.savedAt || 0) >= (data.savedAt || 0)) return;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    state.cloudState = 'synced';
+    paintResume();
+  } catch { /* offline */ }
 }
 
 function readSave() {
@@ -200,8 +247,11 @@ function readSave() {
   } catch { return null; }
 }
 
-function clearSave() {
+function clearSave({ cloud = true } = {}) {
   try { localStorage.removeItem(SAVE_KEY); } catch {}
+  if (cloud && account?.isSignedIn) {
+    try { supabase.rpc('castale_clear_game').then(() => {}, () => {}); } catch {}
+  }
   paintResume();
 }
 
@@ -227,9 +277,13 @@ function paintResume() {
   const data = readSave();
   if (!data || state.game) { card.classList.add('hidden'); return; }
   const agoMin = Math.max(0, Math.round((Date.now() - (data.savedAt || Date.now())) / 60000));
+  const where = account?.isSignedIn
+    ? (state.cloudState === 'offline' ? '☁ offline' : '☁ cloud')
+    : 'this browser';
   $('resumeMeta').textContent =
     `${data.mode === 'versus' ? 'Versus' : 'Co-op'} · wave ${Math.max(1, data.wave + 1)} · ${data.towers?.length || 0} towers · ` +
-    (agoMin < 1 ? 'just now' : agoMin < 60 ? `${agoMin}m ago` : `${Math.round(agoMin / 60)}h ago`);
+    (agoMin < 1 ? 'just now' : agoMin < 60 ? `${agoMin}m ago` : `${Math.round(agoMin / 60)}h ago`) +
+    ` · ${where}`;
   card.classList.remove('hidden');
 }
 
@@ -1335,10 +1389,10 @@ function bindGameChrome() {
   $('btnSave').onclick = () => {
     if (!state.game) return toast('Start a run first');
     if (state.game.gameOver) return toast('That run is over');
-    const data = writeSave();
+    const data = writeSave(state.game, { cloud: 'now' });
     paintResume();
     if (!data) return toast('Could not save — storage is full or blocked');
-    toast(`Saved · wave ${Math.max(1, data.wave)} · ${data.towers.length} towers`);
+    toast(`Saved · wave ${Math.max(1, data.wave)} · ${data.towers.length} towers${account.isSignedIn ? ' · synced' : ''}`);
   };
 
   $('btnResume') && ($('btnResume').onclick = () => resumeRun());
@@ -1388,7 +1442,7 @@ function bindGameChrome() {
 }
 
 async function teardownToLobby() {
-  if (state.game && !state.game.gameOver) writeSave();
+  if (state.game && !state.game.gameOver) writeSave(state.game, { cloud: 'now' });
   cancelAnimationFrame(state.raf);
   state.game = null;
   paintResume();   // after the game is gone, or the card hides itself

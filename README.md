@@ -30,6 +30,13 @@ The `▣ SAVE` chip in the top bar (or `Ctrl+S`) writes the current run to `loca
 - Resuming re-creates the towers and charms and drops you into the prep phase of the wave you stopped on — mid-wave saves restart that wave rather than restoring enemies mid-flight.
 - Runs end for real at victory/defeat: the save is cleared so the card doesn't offer a dead run.
 
+**Cloud saves.** Sign in and the save lives in Supabase (`castale_saves`, one row per account) as well as local storage, so a run started on your phone resumes on a laptop.
+
+- `castale_save_game(jsonb)` upserts your row, `castale_load_game()` returns it, `castale_clear_game()` deletes it. All three are security-definer functions scoped to `auth.uid()`, so a row is unreachable by any other account, and anonymous callers get `not_signed_in`.
+- The RPC rejects anything that isn't a version-1 object, so a malformed save can't wedge a resume.
+- Autosaves are debounced to one network write every 6 seconds; an explicit SAVE or quitting the lobby pushes immediately. Failed writes are marked offline, retried when the tab becomes visible, and the resume card shows `☁ cloud`, `☁ offline` or `this browser`.
+- On sign-in the cloud save is pulled only if it's **newer** than the local one, so a stale server row can never undo progress on the device you're using.
+
 ### Charms
 
 The shop (`B` or the SHOP button) now has two tabs. **Charms** are one-time purchases that bend the whole run — they persist until the keep falls and can only be bought *during* a game:
