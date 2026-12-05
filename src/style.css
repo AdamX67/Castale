@@ -31,6 +31,23 @@ button {
   font: inherit; color: inherit; background: none; border: 0; padding: 0;
   -webkit-appearance: none; appearance: none;
 }
+/* Same reasoning for text fields: the UA paints them white (and a different
+   white when autofilled), which glares on this theme. Anything that wants to
+   look like a field opts in with .input or .field input. */
+input, select, textarea {
+  font: inherit; color: var(--txt);
+  background-color: transparent; border: 0; border-radius: 0;
+  -webkit-appearance: none; appearance: none;
+}
+input::placeholder, textarea::placeholder { color: var(--dim2); opacity: 1; }
+/* Chrome's autofill paints its own background; keep the theme instead. */
+input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--txt);
+  -webkit-box-shadow: 0 0 0 1000px #131a2e inset;
+  caret-color: var(--txt);
+  transition: background-color 9999s ease-out 0s;
+}
+input[type=checkbox], input[type=radio] { -webkit-appearance: auto; appearance: auto; }
 html, body {
   margin: 0; min-height: 100%; background: var(--void); color: var(--txt);
   font-family: var(--font); -webkit-font-smoothing: antialiased;
@@ -1146,6 +1163,33 @@ p { line-height: 1.55; }
 .metaSheet { max-width: 460px; }
 .metaPane { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
 .rememberRow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #a9b8d6; }
+
+/* labelled field used by the account sheet: a small caps label above a dark,
+   inset input. This block was missing entirely, so the nickname and PIN
+   inputs were rendering with the browser's default white background. */
+.field { display: block; }
+.field > span {
+  display: block; margin-bottom: 5px;
+  font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.18em;
+  text-transform: uppercase; color: var(--dim2);
+}
+.field input, .field select {
+  width: 100%; padding: 11px 13px; border-radius: 7px;
+  background: rgba(10, 16, 30, 0.85);
+  border: 1px solid var(--line);
+  color: var(--txt); font-family: var(--font); font-size: 14px;
+  outline: none; transition: border-color 0.16s, box-shadow 0.16s, background 0.16s;
+}
+.field input:hover, .field select:hover { border-color: rgba(126, 160, 220, 0.4); }
+.field input:focus, .field select:focus {
+  border-color: rgba(142, 124, 255, 0.75);
+  box-shadow: 0 0 0 3px rgba(142, 124, 255, 0.14);
+  background: rgba(14, 21, 38, 0.95);
+}
+.field input::placeholder { color: var(--dim2); }
+/* the PIN is four digits: space them out and keep the mono face */
+#metaPin { font-family: var(--mono); letter-spacing: 0.42em; font-size: 15px; }
+#metaNick { letter-spacing: 0.02em; }
 
 .bMode {
   font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.12em;
