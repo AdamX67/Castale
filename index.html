@@ -222,6 +222,7 @@
 
       <div class="tbCenter">
         <div class="tbLabel">SCORE</div>
+        <div id="hudName" class="hudName">WARDEN</div>
         <div id="hudScore" class="score">0</div>
         <div class="bestRow"><span class="tbLabel">BEST</span><b id="hudBest">0</b></div>
       </div>
@@ -231,7 +232,8 @@
         <div class="metric"><span class="core">⏺</span><b id="hudLives">20</b>
           <span class="lifeBar"><i id="lifeFill"></i></span>
         </div>
-        <button id="btnSound" class="iconBtn" title="Mute (M)">🔊</button>
+        <span id="gemPill" class="gemPill hidden" title="Gems from cleared waves and bosses">◈ <b id="hudGems">0</b></span>
+        <button id="btnSound" class="iconBtn" title="Mute (0)">🔊</button>
         <button id="btnShops" class="chipBtn" title="Shop (B)">▦ SHOPS <kbd>B</kbd></button>
         <button class="chipBtn" id="btnProfile" title="Your callsign">👤 <span id="hudName">YOU</span></button>
         <button id="btnSave" class="chipBtn" title="Save (Ctrl+S)">▣ SAVE</button>
@@ -328,6 +330,11 @@
   </aside>
 
   <!-- shop overlay (B) -->
+  <div id="lobbyMeta" class="lobbyMeta">
+    <button id="openCosmetics" class="chipBtn">◈ SKINS &amp; BADGES</button>
+    <button id="openLeaderboard" class="chipBtn">🏆 LEADERBOARD</button>
+  </div>
+
   <div id="shopOverlay" class="overlay hidden">
     <div class="sheet">
       <header class="sheetHead">
@@ -358,6 +365,7 @@
   <div class="overCard">
     <h2 id="goTitle">VICTORY</h2>
     <p id="goSub" class="muted"></p>
+    <p id="goGems" class="goGems"></p>
     <div id="goStats" class="overStats"></div>
     <h3>TOP RUNS</h3>
     <div id="boardList" class="boardList"></div>
@@ -470,5 +478,84 @@
 
 <div id="toast" class="toast"></div>
 <script type="module" src="/src/main.js"></script>
+
+<!-- ===================== ACCOUNT (nickname + PIN) ===================== -->
+<div id="metaModal" class="overlay hidden">
+  <div class="sheet metaSheet" role="dialog" aria-label="Account">
+    <header class="sheetHead">
+      <h3 id="authTitle">PLAYER LOGIN</h3>
+      <button id="metaClose" class="iconBtn">✕</button>
+    </header>
+
+    <div class="shopTabs">
+      <button id="mtab-login" class="authTab active">PLAYER LOGIN / SIGN UP</button>
+      <button id="mtab-guest" class="authTab">PLAY AS GUEST</button>
+    </div>
+
+    <div id="mpane-login" class="metaPane">
+      <p class="muted">Your nickname and a 4-digit PIN are all it takes. New nicknames are created automatically; a known nickname needs the same PIN.</p>
+      <label class="field"><span>NICKNAME</span>
+        <input id="metaNick" maxlength="15" placeholder="3-15 characters" autocomplete="username" />
+      </label>
+      <label class="field"><span>SECRET PIN</span>
+        <input id="metaPin" type="password" inputmode="numeric" maxlength="4" placeholder="4 digits" autocomplete="current-password" />
+      </label>
+      <label class="rememberRow"><input id="metaRemember" type="checkbox" checked /> <span>Remember me on this device</span></label>
+      <p id="metaError" class="formError"></p>
+      <button id="metaSubmit" class="btn primary wide">CONNECT</button>
+      <p class="muted tiny">PINs are hashed with SHA-256 and never stored in plain text. Play offline at any time.</p>
+      <button id="metaSignOut" class="btn danger wide hidden">SIGN OUT</button>
+    </div>
+
+    <div id="mpane-guest" class="metaPane hidden">
+      <p class="muted">Jump straight in. Guest progress (gems, skins, badges) is saved on this device and can be claimed by an account later.</p>
+      <button id="metaGuest" class="btn primary wide">PLAY AS GUEST</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== COSMETICS SHOP ===================== -->
+<div id="cosmeticModal" class="overlay hidden">
+  <div class="sheet" role="dialog" aria-label="Cosmetics">
+    <header class="sheetHead">
+      <h3>COSMETICS</h3>
+      <span class="gemBalance">◈ <b id="cosmeticGems">0</b></span>
+      <button id="cosmeticClose" class="iconBtn">✕</button>
+    </header>
+    <div class="shopTabs">
+      <button id="ctab-skins" class="authTab active">TOWER SKINS</button>
+      <button id="ctab-badges" class="authTab">BADGES &amp; TITLES</button>
+    </div>
+    <div id="cpane-skins">
+      <p class="muted">Skins re-colour every tower and its projectiles on the board. Earn gems with <b>+10 per wave</b> and <b>+50 per boss</b>.</p>
+      <div id="skinGrid" class="skinGrid"></div>
+    </div>
+    <div id="cpane-badges" class="hidden">
+      <p class="muted">Badges are earned, not bought. The equipped badge shows next to your name in the HUD, leaderboard and chat.</p>
+      <div id="badgeGrid" class="badgeGrid"></div>
+      <button id="badgeClear" class="btn wide">UNEQUIP BADGE</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== LEADERBOARD ===================== -->
+<div id="boardModal" class="overlay hidden">
+  <div class="sheet boardSheet" role="dialog" aria-label="Leaderboard">
+    <header class="sheetHead">
+      <h3>LEADERBOARD</h3>
+      <button id="boardRefresh" class="iconBtn" title="Refresh">↻</button>
+      <button id="boardClose" class="iconBtn">✕</button>
+    </header>
+    <div id="boardTabs" class="shopTabs boardTabs"></div>
+    <div id="podium" class="podium"></div>
+    <div id="boardList" class="boardList"></div>
+    <p id="boardNote" class="muted tiny"></p>
+  </div>
+</div>
+
+<!-- rival tracker + pass banner, fixed to the game screen -->
+<div id="rivalPill" class="rivalPill hidden"></div>
+<div id="rivalBanner" class="rivalBanner hidden"></div>
+
 </body>
 </html>

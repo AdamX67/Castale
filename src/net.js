@@ -306,6 +306,24 @@ export const net = {
     return data || [];
   },
 
+  // ---------------- meta / community ----------------
+  async publishMap({ name, cols, rows, path, air, nickname }) {
+    const { data, error } = await supabase.rpc('castale_publish_map', {
+      p_nickname: nickname, p_name: name, p_cols: cols, p_rows: rows,
+      p_path: path, p_air: air
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async communityMaps(limit = 30) {
+    const { data, error } = await supabase.from('castale_maps')
+      .select('id,name,author,cols,rows,path,air,plays,created_at')
+      .order('created_at', { ascending: false }).limit(limit);
+    if (error) throw error;
+    return data || [];
+  },
+
   async setStatus(status) {
     try { await supabase.rpc('castale_set_status', { p_code: this.roomCode, p_status: status }); } catch {}
   },

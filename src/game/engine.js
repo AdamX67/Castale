@@ -7,6 +7,13 @@ import {
 import {
   Tower, Enemy, Particles, SparkBeam, RailBeam, CryoCrystal, BlastShell, ToxGlob
 } from './entities.js';
+import { getTowerSkin } from '../sprites/atlas.js';
+
+const SKIN_TRAIL = {
+  gold: '#ffd98a',
+  dragon: '#6ee7b7',
+  void: '#c4b5fd'
+};
 
 let uid = 1;
 const nextId = () => uid++;
@@ -123,6 +130,12 @@ export class Game {
   }
 
   addShake(n) { this.shake = Math.min(14, this.shake + n); }
+
+  // skins repaint projectiles without touching the damage model
+  skinColor(fallback) {
+    const t = SKIN_TRAIL[getTowerSkin()];
+    return t || fallback;
+  }
 
   // ---- economy / building -------------------------------------------------
   canAfford(n) { return this.infiniteGold || this.gold >= n; }
@@ -584,7 +597,7 @@ export class Game {
       }
       let prev = from;
       for (let i = 0; i < hits.length; i++) {
-        this.projectiles.push(new SparkBeam(prev, { x: hits[i].x, y: hits[i].y }, '#c4a6ff'));
+        this.projectiles.push(new SparkBeam(prev, { x: hits[i].x, y: hits[i].y }, this.skinColor('#c4a6ff')));
         this.particles.spawn('spark', hits[i].x, hits[i].y, { count: 5, speed: 110, life: 0.3, size: 8 });
         prev = { x: hits[i].x, y: hits[i].y };
         this.damage(hits[i], st.dmg * (i === 0 ? 1 : 0.72), { ...st, type: 'chain' }, true);
@@ -609,8 +622,8 @@ export class Game {
       this.damage(target, st.dmg, st, false);
       return;
     }
-    // spark
-    this.projectiles.push(new SparkBeam(from, { x: target.x, y: target.y }, '#6fe3ff'));
+    // spark — the bolt colour follows the equipped skin
+    this.projectiles.push(new SparkBeam(from, { x: target.x, y: target.y }, this.skinColor('#6fe3ff')));
     this.particles.spawn('spark', target.x, target.y, { count: 4, speed: 90, life: 0.25, size: 7 });
     this.cue('zap', { pan, gain: 0.75 });
     this.damage(target, st.dmg, st, false);

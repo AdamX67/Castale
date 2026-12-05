@@ -190,6 +190,36 @@ Economy decisions matter: finishing a wave pays out, banked gold earns **interes
 
 **Chat** sits in a slide-out drawer: press <kbd>Enter</kbd> in game, with quick-chat chips for the usual coordination. Messages persist per room.
 
+## Accounts, gems & cosmetics
+
+Sign in from the lobby chip with a **nickname + 4-digit PIN** — the same nickname with a different PIN is refused. PINs are SHA-256 hashed (`sha256(nickname:pin)`) and only ever compared inside the `castale_account_auth` function, so the hash never reaches the browser. No account is needed to play: **PLAY AS GUEST** keeps everything in `localStorage` and syncs nothing.
+
+**Gems** pay out per cleared wave and per boss: `wave × 10 + ⌊wave / 5⌋ × 50`. The server computes this itself from the submitted wave, so a forged score cannot mint gems.
+
+**Tower skins** re-tint every turret, platform and projectile on the canvas:
+
+| Skin | Price | Look |
+| --- | --- | --- |
+| Default Neon | free | cyan arcs, white-hot cores |
+| Golden Overlord | 250 ◈ | gold plating, molten gold trails |
+| Cyber Dragon | 400 ◈ | emerald scales, crimson accents, ember trails |
+| Galaxy Void | 600 ◈ | cosmic violet turrets, starlight plasma |
+
+**Badges** are earned, never bought, and the equipped one rides beside your name in the HUD, the leaderboard and chat: Rookie, First Boss Slain, Shatter Master (25 SHATTERs in a run), Map Architect (publish a map) and Wave 20 Legend.
+
+## Leaderboard & anti-cheat
+
+The board shows a **gold/silver/bronze podium**, filter tabs (ALL RUNS / EASY / MEDIUM / HARD / NIGHTMARE) and ranks 4-20 with your own row highlighted. A **NEXT RIVAL** pill tracks the player directly above you, and passing them throws a banner.
+
+Scores are not taken on trust. The live numbers — `score`, `gold`, `wavesCleared`, `totalKills`, `shatters` and `runStartTime` — live inside a closed module scope in `src/anticheat.js` (never on `window`), and a run is only posted if:
+
+- `wave >= 1` and `score > 0`
+- `score <= wave × 12000`
+- `kills >= wave × 3`
+- `durationSec >= wave × 6`
+
+It also carries a 64-char SHA-256 `runHash` over `nickname + wave + score + kills + NEON_TD_SALT_2026`. The server recomputes that hash in Postgres (`extensions.digest`), re-applies the same four rules, and writes the row with `verified = true` — a tampered client fails with `Run signature mismatch`.
+
 ## Architecture
 
 ```

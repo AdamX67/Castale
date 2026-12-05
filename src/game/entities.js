@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 import { TOWERS, TILE, ENEMIES } from '../config.js';
 import {
-  towerSprites, enemyFrames, ENEMY_FRAMES, hpBarSprite, cryoCrystalFrames,
+  towerSprites, getTowerSkin, enemyFrames, ENEMY_FRAMES, hpBarSprite, cryoCrystalFrames,
   blastFireballFrames, particleSprite, pathPulseSprite, lockOverlaySprite,
   hexA, surface, ctx2d, bloom
 } from '../sprites/atlas.js';
@@ -43,7 +43,7 @@ export class Tower {
   get def() { return TOWERS[this.type]; }
 
   spritesFor() {
-    const key = this.type + '-' + this.level;
+    const key = this.type + '-' + this.level + '-' + getTowerSkin();
     if (this._spriteKey !== key) {
       this.sprites = towerSprites(this.type, this.level);
       this._spriteKey = key;
