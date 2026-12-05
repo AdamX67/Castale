@@ -151,6 +151,7 @@
         <button id="btnShops" class="chipBtn" title="Shop (B)">▦ SHOPS <kbd>B</kbd></button>
         <button class="chipBtn" id="btnProfile" title="Your callsign">👤 <span id="hudName">YOU</span></button>
         <button id="btnSave" class="chipBtn" title="Save (Ctrl+S)">▣ SAVE</button>
+        <button id="btnAdmin" class="chipBtn adminChip hidden" title="Admin panel">⚙ ADMIN</button>
       </div>
     </header>
 
@@ -294,6 +295,59 @@
         <div><span>RAIL</span><b id="pfRail">LOCKED</b></div>
       </div>
       <button id="authSignOut" class="btn wide">Sign out</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= ADMIN ================= -->
+<div id="adminModal" class="overlay hidden">
+  <div class="sheet adminSheet">
+    <header class="sheetHead">
+      <h3>ADMIN</h3>
+      <div class="adminHeadRight">
+        <span id="adminWho" class="muted small"></span>
+        <button id="adminClose" class="iconBtn">✕</button>
+      </div>
+    </header>
+
+    <div id="adminDenied" class="hidden authError">
+      This account isn't an administrator.
+    </div>
+
+    <div id="adminBody" class="hidden">
+      <div id="adminStats" class="pfStats adminStats"></div>
+
+      <nav class="adminTabs">
+        <button data-atab="rooms" class="authTab active">ROOMS</button>
+        <button data-atab="accounts" class="authTab">ACCOUNTS</button>
+        <button data-atab="chat" class="authTab">CHAT</button>
+        <button data-atab="scores" class="authTab">SCORES</button>
+      </nav>
+
+      <section id="atab-rooms" class="adminPane">
+        <div class="adminToolbar">
+          <span class="muted small" id="roomsMeta"></span>
+          <button id="btnTidy" class="btn small">Tidy stale rooms</button>
+        </div>
+        <div id="adminRooms" class="adminList"></div>
+      </section>
+
+      <section id="atab-accounts" class="adminPane hidden">
+        <p class="muted small">Grant or revoke the Rail tower, fix a best wave, or remove an account's profile.</p>
+        <div id="adminAccounts" class="adminList"></div>
+      </section>
+
+      <section id="atab-chat" class="adminPane hidden">
+        <div class="adminToolbar">
+          <span class="muted small">Latest messages across all rooms.</span>
+          <button id="btnPurgeChat" class="btn small danger">Purge all chat</button>
+        </div>
+        <div id="adminChat" class="adminList"></div>
+      </section>
+
+      <section id="atab-scores" class="adminPane hidden">
+        <div id="adminScores" class="adminList"></div>
+      </section>
     </div>
   </div>
 </div>

@@ -4,6 +4,7 @@ import { Renderer } from './game/render.js';
 import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
+import { wireAdmin } from './admin.js';
 import { warmAtlas, buttonDataURL, towerIconDataURL, iconButtonSprite, lockOverlaySprite } from './sprites/atlas.js';
 
 const $ = id => document.getElementById(id);
@@ -53,6 +54,7 @@ function boot() {
   });
 
   wireAccount();
+  wireAdmin();
 
   $('btnSolo').onclick = () => startSolo();
   $('btnCreate').onclick = () => createRoom();
@@ -1040,6 +1042,7 @@ function toast(msg) {
   clearTimeout(toastT);
   toastT = setTimeout(() => t.classList.remove('show'), 1900);
 }
+window.castaleToast = toast;
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => (
