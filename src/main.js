@@ -9,10 +9,14 @@ import { setTowerSkin } from './sprites/atlas.js';
 import { runTracker } from './anticheat.js';
 import { initMetaUI, paintRival, loadBoard as loadMetaBoard, badgeMarkup } from './metaUI.js';
 import { initMapEditor } from './mapEditor.js';
-import { TOWERS, TOWER_ORDER, TOWER_ALIASES, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, mapByKey, registerMap, customMap, chooseMapForScreen, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
+import { TOWERS, TOWER_ORDER, TOWER_ALIASES, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, mapByKey, registerMap, customMap, chooseMapForScreen, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
 import { wireAdmin } from './admin.js';
+import * as X from './expansion.js';
+import { ATTACKS, resolveAttack } from './attacks.js';
+import { dailyRules, todayKey } from './daily.js';
+import { POWERS } from './powers.js';
 import { warmAtlas, buttonDataURL, towerIconDataURL, iconButtonSprite, lockOverlaySprite } from './sprites/atlas.js';
 
 const $ = id => document.getElementById(id);
@@ -38,6 +42,8 @@ const state = {
   players: [],
   game: null,
   buildType: 'spark',
+  daily: null,          // { date, keys, mutators, fx, seed } for a daily run
+  party: false,         // PARTY MODE: cosmetic capybaras
   selected: null,
   uiPaused: false,
   lastFrame: 0,
@@ -71,6 +77,31 @@ function boot() {
       ? createRoom() : null;
   });
 
+  // ---- expansion pack: powers, draft, 1v1 drawer, daily, easter eggs ----
+  X.hooks.getGame = () => state.game;
+  X.hooks.toast = msg => toast(msg);
+  X.hooks.playChime = () => { try { sfx.play?.('chime'); } catch {} };
+  X.hooks.refreshHud = () => renderHud(true);
+  X.hooks.sendAttack = kind => sendAttack(kind);
+  X.hooks.setParty = on => {
+    state.party = on;
+    if (state.game) state.game.party = on;
+    document.body.classList.toggle('party', on);
+    X.paintPartyFlag();
+  };
+  try {
+    X.initPowers();
+    X.initAttackDrawer();
+    X.initEasterEggs();
+    X.initDaily({
+      needName,
+      startDaily: rules => startDaily(rules)
+    });
+    state.party = X.partyEnabled();
+    if (state.party) document.body.classList.add('party');
+    X.paintPartyFlag();
+  } catch (err) { console.error('[castale] expansion wiring failed', err); }
+
   // a failure inside one of these must not leave every button unwired
   for (const wire of [wireAccount, wireAdmin, wireCheats]) {
     try { wire(); } catch (err) { console.error('[castale] wiring failed', err); }
@@ -101,6 +132,7 @@ function boot() {
     if (panel) { void panel.offsetWidth; panel.classList.add('nudge'); }
     $('nameInput')?.focus();
   };
+  $('btnAttacks')?.addEventListener('click', () => X.toggleAttackDrawer());
   $('btnRefresh').onclick = () => { refreshRooms(); };
   paintHeroStats();
   paintDifficultyUI();
@@ -626,6 +658,7 @@ function startSolo() {
   state.roomCode = null;
   state.isHost = true;
   state.players = [{ name: state.name }];
+  state.daily = null;      // an ordinary run carries no daily rules
   beginGame();
 }
 
@@ -763,6 +796,17 @@ function wireNet() {
       }
       return;
     }
+    if (act.type === 'attack') {
+      if (state.mode !== 'versus' || act.target !== mySeat) return;
+      if (!state.game) return;
+      const spec = ATTACKS[act.kind];
+      if (!spec) return;                       // never trust the wire
+      state.game.receiveAttack(act.kind);
+      state._attacksIn = (state._attacksIn || 0) + 1;
+      sysChat(`${act.by} sent ${spec.name}!`);
+      renderHud(true);
+      return;
+    }
     if (act.type === 'invasion') {
       if (state.game) {
         state.game.receiveRaid(act.kind);
@@ -797,6 +841,25 @@ function wireNet() {
 }
 
 // ============================================================== game screen
+// A daily run is a normal solo run with rules attached. The seed lives on the
+// run, so the same date always offers the same waves and the same draft cards.
+function startDaily(rules) {
+  if (needName()) return;
+  state.mode = 'solo';
+  state.roomCode = null;
+  state.isHost = true;
+  state.owner = state.name;
+  state.players = [{ name: state.name }];
+  state.daily = rules;
+  // no explicit map: let the normal auto-pick (wide on desktop, portrait on
+  // phones) decide, exactly like a solo run — passing 'auto' straight through
+  // reached new Game() as a map *key* and threw
+  beginGame(null, { persist: false });
+  showRibbon('DAILY ' + rules.date);
+  toast(rules.mutators.map(m => m.name).join(' + '));
+  sysChat(`Daily challenge ${rules.date}: ${rules.mutators.map(m => m.desc).join(' ')}`);
+}
+
 function readMapChoice() {
   const picked = document.querySelector('input[name=map]:checked')?.value || 'auto';
   localStorage.setItem('castale.map', picked);
@@ -838,8 +901,16 @@ function beginGame(restored = null, opts = {}) {
   const map = applyMapChoice({ restoredMap: restored ? restored.map.key : null, map: opts.map, persist: opts.persist !== false });
   const difficulty = restored ? (restored.diff?.key || readDifficulty()) : readDifficulty();
   state.difficulty = difficulty;
-  state.game = restored || new Game({ mode: state.mode, ...state.cheats, map: map.key, difficulty });
+  state.game = restored || new Game({
+    mode: state.mode, ...state.cheats, map: map.key, difficulty,
+    // a daily run carries its rules and seed into the engine; an ordinary run
+    // passes neither, so nothing below changes an existing game
+    daily: state.daily || null,
+    seed: state.daily ? state.daily.seed : undefined,
+    party: state.party
+  });
   applyCheats();
+  X.attachRelic(state.game);
   if (state.mode === 'versus') state.game.role = state.owner === state.name ? 'host' : 'guest';
   if (!state.roomCode) {
     // a solo run has no room, so it can never be a mirror of anyone
@@ -888,6 +959,7 @@ function beginGame(restored = null, opts = {}) {
 
 let _netAcc = 0, _statePollAcc = 0;
 let rivalAcc = 0;
+let oppAcc = 0;
 function loop() {
   state.raf = requestAnimationFrame(loop);
   const now = performance.now();
@@ -913,8 +985,22 @@ function loop() {
   if (!state.roomCode) autosave();   // single-player runs are resumable
 
   drainCues(g);
+  // commander powers cool down on the wall clock, so the bar is repainted even
+  // while the board is paused by a draft
+  X.paintPowers(false, dt);
+  X.paintAttackDrawer();
+  // a boss draft pauses the board; the overlay is opened once per draft
+  if (g.draft && !state._draftShown) {
+    state._draftShown = true;
+    X.showDraft(g.draft);
+  } else if (!g.draft && state._draftShown) {
+    state._draftShown = false;
+  }
   rivalAcc += dt;
   if (rivalAcc > 4) { rivalAcc = 0; paintRival(); }
+  // the rival bar only needs a few repaints a second
+  oppAcc += dt;
+  if (oppAcc > 0.2) { oppAcc = 0; X.paintOpponent(state.oppRef); }
   state.renderer.selected = state.selected;
   state.renderer.ghost = state.buildType ? state.hoverGhost : null;
   state.renderer.draw(g, dt);
@@ -989,7 +1075,19 @@ function wireBoard() {
   canvas.addEventListener('mousedown', e => {
     const g = state.game;
     if (!g || g.gameOver) return;
-    const { tx, ty } = state.renderer.toTile(e.clientX, e.clientY);
+    const { tx, ty, x, y } = state.renderer.toTile(e.clientX, e.clientY);
+
+    // an aimed Commander Power takes the next click, as long as it lands on
+    // something it can effect (a spot inside the grid)
+    if (X.pendingAim()) {
+      if (powerSpotOk(X.pendingAim(), tx, ty) && X.castAimedAt(x, y)) { renderHud(true); return; }
+      if (X.pendingAim()) { toast('That spot is off the board'); }
+    }
+    // the hidden relic: five clicks on the cracked tile shatter it
+    if (!g.towers.some(t => t.x === tx && t.y === ty)) {
+      const hit = X.hitRelic(tx, ty);
+      if (hit) { renderHud(true); if (hit === 'found') state.renderer.draw(g, 0); return; }
+    }
     const existing = g.towers.find(t => t.x === tx && t.y === ty);
     if (existing) { state.selected = existing.id; renderInspector(); return; }
     if (state.buildType) { placeTower(tx, ty, state.buildType); return; }
@@ -1009,7 +1107,11 @@ function wireBoard() {
     if (!e.touches[0]) return;
     const g = state.game;
     if (!g) return;
-    const { tx, ty } = state.renderer.toTile(e.touches[0].clientX, e.touches[0].clientY);
+    const { tx, ty, x, y } = state.renderer.toTile(e.touches[0].clientX, e.touches[0].clientY);
+    if (X.pendingAim()) {
+      if (X.castAimedAt(x, y)) return;
+    }
+    if (!g.towers.some(t => t.x === tx && t.y === ty) && X.hitRelic(tx, ty)) return;
     const existing = g.towers.find(t => t.x === tx && t.y === ty);
     if (existing) { state.selected = existing.id; renderInspector(); }
     else if (state.buildType) placeTower(tx, ty, state.buildType);
@@ -1162,6 +1264,15 @@ function renderHud(force, dt = 0) {
   if (g.wave > 0) reportWave(g.wave);
   $('hudGold').textContent = state.cheats.infiniteGold ? '∞' : Math.floor(g.gold);
   $('hudLives').textContent = g.lives;
+  // daily / party flags, and the versus-only controls
+  const dFlag = $('hudDaily');
+  if (dFlag) {
+    dFlag.classList.toggle('hidden', !g.daily);
+    if (g.daily) dFlag.textContent = 'DAILY ' + g.daily.date;
+  }
+  document.body.classList.toggle('vs', g.mode === 'versus');
+  const sendBtn = $('btnAttacks');
+  if (sendBtn) sendBtn.classList.toggle('hidden', g.mode !== 'versus');
   const maxLives = g.startLives || g.diff?.lives || 20;
   $('lifeFill').style.width = Math.max(0, Math.min(100, (g.lives / maxLives) * 100)) + '%';
   $('hudScore').textContent = state.score.toLocaleString();
@@ -1460,28 +1571,16 @@ function doSell() {
   renderShop();
 }
 
+// The flat raid bar is retired in favour of the Send-a-Wave drawer, which
+// does the same thing *and* buys permanent income. The element stays in the
+// DOM (raid replies still reference it) but no longer renders buttons.
 function renderRaids() {
   const box = $('raids');
-  if (!box) return; // versus raid panel lives in the shop sheet
-  box.innerHTML = '';
-  box.classList.toggle('hidden', state.mode !== 'versus');
-  if (state.mode !== 'versus') return;
-  for (const [key, spec] of Object.entries(RAID_SENDERS)) {
-    const b = el('button', 'raidBtn');
-    b.innerHTML = `${spec.label}<span>${spec.cost}g</span>`;
-    b.onclick = () => {
-      const g = state.game;
-      const r = g.sendRaid(key);
-      if (!r.ok) return toast(r.msg);
-      if (state.roomCode) {
-        const target = state.owner === state.name ? 'guest' : 'host';
-        net.sendAction({ type: 'raid', kind: key, by: state.name, target });
-      }
-      sysChat(`${state.name} launched ${spec.label.replace('Raid: ', '')} raid at the enemy core!`);
-      renderHud(true);
-    };
-    box.appendChild(b);
+  if (box) {
+    box.innerHTML = '';
+    box.classList.add('hidden');
   }
+  X.paintOpponent(state.oppRef);
 }
 
 function showRibbon(text) {
@@ -1821,6 +1920,15 @@ function showGameOver(g) {
     <div><span>Lives</span><b>${g.lives}</b></div>`;
   const reachedWave = won ? WAVES.length : g.wave;
   const diffKey = g.diff?.key || state.difficulty || 'medium';
+  // 1v1: the first core to hit zero loses. Only the player who outlived the
+  // rival claims the gems, and the badge comes from the server, not from here.
+  if (state.mode === 'versus') {
+    const rivalLives = Number(state.oppRef?.lives);
+    const iLost = !won && g.lives <= 0;
+    if (won || (Number.isFinite(rivalLives) && rivalLives <= 0 && !iLost)) {
+      awardVersusWin(g);
+    }
+  }
   if (recordBest(diffKey, reachedWave)) toast(`New best on ${DIFFICULTIES[diffKey].name}: wave ${reachedWave}`);
   // unranked history line (no gems). The verified run is posted below.
   net.reportScore(`${state.mode}:${diffKey}`, reachedWave, g.goldEarned, won ? 'victory' : 'defeat', {
@@ -1841,6 +1949,22 @@ function showGameOver(g) {
   $('screen-over').classList.add('active');
   // refresh the board after the run is posted, so the player's own row is there
   submitTrackedRun(g, diffKey, reachedWave).finally(() => loadBoard(diffKey));
+}
+
+// The 1v1 reward is a server decision: the client only says "I won", and
+// castale_versus_win checks the claim (signed-in, one payout per match window).
+async function awardVersusWin(g) {
+  if (!account.isSignedIn) { toast('Sign in to claim the 1v1 champion reward'); return; }
+  try {
+    const res = await account.versusWin(state.roomCode || 'solo-practice', g.kills);
+    if (res?.ok) {
+      toast(`🏆 1v1 CHAMPION — +${res.gems_awarded || 100} gems`);
+      if (res.gems != null) meta.state.gems = res.gems;
+      if (res.badges) meta.state.badges = res.badges;
+    } else if (res?.error) {
+      toast(`1v1 reward: ${res.error}`);
+    }
+  } catch { /* offline: the leaderboard run still posts below */ }
 }
 
 // Anti-cheat gate, then the server's own verification. The tracker holds the
@@ -2201,8 +2325,19 @@ function bindGameChrome() {
   window.addEventListener('keydown', e => {
     const inGame = document.body.dataset.screen === 'screen-game';
     const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
-    if (e.key === 'Escape') { toggleChat(false); toggleShops(false); }
+    const k0 = String(e.key || '').toLowerCase();
+    if (e.key === 'Escape') {
+      toggleChat(false); toggleShops(false);
+      // cancelling an aimed power must not also close the chat
+      if (X.pendingAim()) { X.disarm(); return; }
+    }
     if (!inGame || typing) return;
+    if (k0 === 'q' || k0 === 'w' || k0 === 'e') {
+      e.preventDefault();
+      X.arm(k0 === 'q' ? 'emp' : k0 === 'w' ? 'overclock' : 'scrap');
+      return;
+    }
+    if (k0 === 'a' && state.mode === 'versus') { e.preventDefault(); X.toggleAttackDrawer(); return; }
     if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); $('btnSave').click(); return; }
     const k = e.key.toLowerCase();
     if (/^[1-7]$/.test(k)) { selectTower(TOWER_ORDER[Number(k) - 1]); return; }
@@ -2216,6 +2351,38 @@ function bindGameChrome() {
     if (k === 'c') { toggleChat(!state.chatOpen); return; }
     if (e.key === ' ') { e.preventDefault(); launch(); }
   });
+}
+
+// ---- 1v1 send-a-wave -------------------------------------------------------
+// The sender pays locally and raises its own income; the opponent receives an
+// `attack` action. Both sides re-resolve the kind, so a forged cost or a made
+// up name does nothing on the far end.
+// An aimed power should only fire where it can do something. The board still
+// receives the click; this guard just refuses a spot that cannot be on the lane.
+function powerSpotOk(key, tx, ty) {
+  const g = state.game;
+  if (!g) return false;
+  if (POWERS[key]?.target !== true) return true;
+  const map = g.map;
+  // inside the grid, and not a plain buildable tile far from any enemy
+  if (tx < 0 || ty < 0 || tx >= map.cols || ty >= map.rows) return false;
+  return true;
+}
+
+function sendAttack(kind) {
+  const g = state.game;
+  if (!g || g.mode !== 'versus') return { ok: false, msg: 'Versus only' };
+  const res = resolveAttack(kind, n => g.canAfford(n), g.income || 0);
+  if (!res.ok) return res;
+  g.charge(res.cost);
+  g.addIncome(res.income);
+  g.post('float', `-${res.cost}g`, 11 * TILE, 9 * TILE);
+  const target = state.owner === state.name ? 'guest' : 'host';
+  try { net.sendAction({ type: 'attack', kind, target, by: state.name }); } catch { /* offline */ }
+  if (res.fog) g.fogT = Math.max(0, g.fogT);   // sabotage is for the rival only
+  sysChat(`Sent ${ATTACKS[kind].name} at the rival${res.income ? ` (+${res.income} income)` : ''}`);
+  renderHud(true);
+  return { ok: true };
 }
 
 async function teardownToLobby() {

@@ -150,6 +150,24 @@ export const account = {
     }
   },
 
+  // 1v1 champion payout. The claim is only a claim: castale_versus_win checks
+  // the session, rate-limits a repeat, and decides the gems and the badge.
+  async versusWin(matchKey, kills) {
+    if (!this.user) return { ok: false, error: 'Sign in to claim the reward' };
+    try {
+      const { data, error } = await supabase.rpc('castale_versus_win', {
+        p_match: String(matchKey || 'match').slice(0, 32),
+        p_kills: Math.max(0, Math.floor(Number(kills) || 0))
+      });
+      if (error) return { ok: false, error: error.message };
+      if (!data?.ok) return { ok: false, error: data?.error || 'Reward refused' };
+      if (this.profile) this.profile.badges = data.badges || this.profile.badges;
+      return data;
+    } catch (e) {
+      return { ok: false, error: e.message || 'Could not claim the reward' };
+    }
+  },
+
   // true when the page was opened from a recovery link
   get recoveryPending() { return !!this._recovery; },
 

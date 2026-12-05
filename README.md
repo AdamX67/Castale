@@ -248,6 +248,62 @@ The **Forgot password?** link under the sign-in button is a real Supabase recove
 
 A link that cannot be used — expired, already redeemed, or malformed — arrives as `#error_code=otp_expired` instead of a token, so no `PASSWORD_RECOVERY` ever fires. `account._readLinkError()` reads only the *error*, opens the sign-in sheet and says the link expired rather than leaving the player on a page that silently did nothing. Handing the token over is still the auth client's job; this code never parses it.
 
+## Commander powers, drafts & the daily
+
+### Commander powers (Q / W / E)
+
+Three abilities that sit above the tower dock, each with a radial cooldown. The counters live on the engine (`game.powers`), not in the DOM, so a pause, a reload or a mirrored guest board all read the same numbers.
+
+| Power | Key | Cooldown | Effect |
+| --- | --- | --- | --- |
+| Orbital EMP | `Q` | 45s | 3-tile shockwave, 3s stun, strips Shield bubbles outright. Arm it, then click the track. |
+| Overclock Surge | `W` | 60s | Every tower fires **2×** for 6s; every hit is a golden critical. |
+| Scrap Magnet | `E` | 30s | Kills pay **+35%** for 8s. |
+
+`Escape` (or a second press) cancels an aim. A click that lands outside the grid is refused rather than wasted, and a power on cooldown says how long is left instead of silently doing nothing.
+
+### Roguelike draft cards
+
+Every fifth wave the Warlord drops a card, and the board freezes while you pick one of three. `tick()` refuses to advance while `game.draft` is set, so a wave cannot creep toward the core behind the overlay. Cards are permanent for the run and stack through `perks`:
+
+| Card | Effect |
+| --- | --- |
+| Chain Reactor | SPARK jumps to **+2** targets, **+20%** per bounce |
+| Absolute Zero | CRYO has a **20%** chance to freeze solid for 1.5s |
+| Thermite Rounds | BLAST leaves burning plasma for 3s |
+| Bounty Hunter | RAIL kills drop **+5g** |
+| Overflow Capacitor | All power cooldowns **−25%** (capped, never free) |
+
+The offer is seeded from `(runSeed, wave)`, so the same run re-rolled the same way; `1`/`2`/`3` pick without a mouse. A run takes at most five cards, and the pool never re-offers one you already hold.
+
+### Daily mutator challenge
+
+The lobby's **DAILY CHALLENGE** button seeds a solo run from today's UTC date (`YYYY-MM-DD`). Two of six modifiers are drawn deterministically, plus a wave seed, so everyone plays the same challenge on the same day. Runs carry the `DAILY` flag in the HUD and post to the leaderboard with their mutation in the mode tag.
+
+The date hash gets a Murmur3 avalanche step per digit. FNV-1a alone barely moved between `2026-02-01` and `2026-02-02`, which collapsed a whole month onto six distinct pairs — the avalanche turns 28 days into 18.
+
+### Easter eggs
+
+- **Relic tile.** Each preset map hides one cracked tile off the lane, deterministic per map key but always on buildable ground. Five clicks shatter it into a **+25% range & damage** pad; it is remembered per map in `localStorage`.
+- **PARTY MODE.** `↑ ↑ ↓ ↓` on the lobby swaps every enemy for a glowing neon capybara with a rainbow trail. It is cosmetic only, ignored while a text field has focus, and toggles back off with the same code.
+
+## 1v1 versus: send-a-wave
+
+Creating a **VERSUS** room plays the same map twice, each player on their own copy. The top-right **rival bar** shows their lives, wave and score from the state stream.
+
+The **SEND A WAVE** drawer (`A`) spends gold for enemies plus permanent income:
+
+| Send | Cost | Income | Effect |
+| --- | --- | --- | --- |
+| Rush Scouts | 40g | +5/wave | Six runners at their core |
+| Shield Squad | 90g | +12/wave | Three Shieldbearers |
+| EMP Saboteur | 140g | +18/wave | A Disruptor plus runners |
+| Fog Jammer | 160g | — | Dims their grid for 5s |
+
+Income is paid at the end of every wave and hard-capped at 400. Every value is re-resolved on the receiving side: an invented kind is dropped before it can reach the board, a role-mismatched send is ignored, and the fog length comes from the catalogue rather than the wire.
+
+The first core to hit zero loses. The winner calls `castale_versus_win`, which is the only thing that can pay out: it checks the session, pays **100 gems** and the **1v1 Champion** badge once per 15-minute window, and `castale_versus_wins` has no RLS policies or grants at all. The browser cannot mint gems or award itself a badge.
+
 ## Leaderboard & anti-cheat
 
 Every result leaves the game through a server-side function; the browser has no write access to `castale_scores` at all.
@@ -306,6 +362,8 @@ A few invariants the code now relies on, because breaking them produced bugs tha
 - **Persisted state is rebuilt.** `meta` and the settings in `localStorage` are revalidated on load: unknown skins fall back to neon, unearned badges are unequipped, `owned` is a list of real skin keys, and gems are never negative.
 - **A dead reset link is a state, not a no-op.** Supabase delivers a failure as `#error_code=…` and fires no `PASSWORD_RECOVERY`, so the page has to notice the error itself and say so; otherwise the player lands on a lobby with no explanation. Never parse the token to do this — only the error.
 - **No credential in the bundle.** The shipped JS is public. Admin authority lives in Postgres (`castale_require_admin()`), and password recovery goes through Supabase's mailed token — there is no client-side secret or "decoy" gate anywhere.
+- **A paused board is a real pause.** The draft overlay sets `game.draft`, and `tick()` returns immediately while it is set. Anything that advances the simulation behind a modal lets a wave walk into the core while the player is choosing a card.
+- **Received values are re-resolved, never trusted.** A send-a-wave arrives as a kind string; the receiver looks it up in `ATTACKS` and clamps the fog, so a crafted action cannot invent an enemy, a cost or a duration.
 - **`Number(null)` is 0.** Any "remembered setting" read checks for an unset key before converting, or a first-time player silently starts at zero.
 
 ## Architecture
@@ -322,7 +380,15 @@ src/game/engine.js    deterministic simulation (no DOM) — testable in Node
 src/game/render.js    canvas renderer: backdrop, lane pulses, sprite compositing
 src/account.js        Supabase auth, profile sync, progress persistence
 src/net.js            Supabase transport: realtime channel + REST fallback
+src/powers.js         commander powers: cooldowns, EMP targeting, bounty maths
+src/draft.js          roguelike cards, seeded offers, perk folding
+src/daily.js          daily mutator rules, UTC date seeding
+src/attacks.js        1v1 send-a-wave catalogue + receive-side validation
+src/secrets.js        relic tile placement, cheat sequence, capybara palette
+src/expansion.js      DOM layer for all of the above (paint + input only)
 ```
+
+The expansion modules are pure where it matters: `powers.js`, `draft.js`, `daily.js`, `attacks.js` and `secrets.js` touch no DOM and no canvas, so every rule in this section is covered by a headless Node suite. `expansion.js` is the only one that reads `document`, and `main.js` owns the loop and the network.
 
 ### Sprite system
 

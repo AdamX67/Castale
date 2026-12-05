@@ -8,6 +8,10 @@ import {
   Tower, Enemy, Particles, SparkBeam, RailBeam, CryoCrystal, BlastShell, ToxGlob
 } from './entities.js';
 import { getTowerSkin } from '../sprites/atlas.js';
+import { POWERS, blankPowerState, tickPowers, startCooldown, empTargets, bountyFor } from '../powers.js';
+import { CARDS, collectPerks, isBossWave, PUDDLE_RADIUS, PUDDLE_DPS, draftFor } from '../draft.js';
+import { dailyMultipliers } from '../daily.js';
+import { ATTACKS, applyAttack } from '../attacks.js';
 
 const SKIN_TRAIL = {
   gold: '#ffd98a',
@@ -116,6 +120,35 @@ export class Game {
     this.stunT = 0;            // board-wide tower stun from a Disruptor
     this.sfxQueue = [];        // drained by main.js so the engine stays pure
     this.lastWaveNote = '';
+
+    // ---- expansion pack ---------------------------------------------------
+    // Commander powers: `left` is seconds of cooldown remaining per key.
+    this.powers = blankPowerState();
+    // Roguelike draft: cards taken this run, and the offer waiting to be picked.
+    this.cards = [];
+    this.perks = collectPerks([]);
+    this.draft = null;          // { wave, offer: [keys] } while the game is paused
+    this.draftDelay = 0;
+    // Daily mutator challenge: null for an ordinary run.
+    this.daily = opts.daily || null;
+    const dm = dailyMultipliers(this.daily);
+    this.dailyFx = this.daily ? dm : null;
+    // 1v1 send-a-wave: bonus income per wave, and a fog timer that hides the grid.
+    this.income = 0;
+    this.fogT = 0;
+    this.attackLog = [];
+    // relic overcharge pad, and PARTY MODE (a cosmetic swap of the enemy art)
+    this.puddles = [];          // thermite plasma left by BLAST impacts
+    this.pad = null;            // { x, y } in tiles once the relic is claimed
+    this.relic = null;          // { x, y, hits, found } — set by main.js
+    this.party = !!opts.party;
+
+    if (this.daily) {
+      if (dm.lives) { this.lives = dm.lives; this.startLives = dm.lives; }
+      if (dm.prepTime != null) this.countdown = dm.prepTime;
+    }
+    this.rng = opts.rng || Math.random;
+    this.runSeed = Number(opts.seed) || Math.floor(Math.random() * 1e9);
     this.startedAt = this.startedAt || Date.now();
   }
 
@@ -167,14 +200,124 @@ export class Game {
     return true;
   }
 
+  // ---- commander powers ---------------------------------------------------
+  // The cooldown lives in the engine (not the DOM) so a pause, a reload or a
+  // guest mirror all see the same numbers.
+  powerReduction() { return this.perks?.cooldown || 0; }
+
+  canCast(key) {
+    if (this.gameOver) return false;
+    if (this.draft) return false;               // the draft already paused us
+    return !!POWERS[key] && (Number(this.powers.left[key]) || 0) <= 0;
+  }
+
+  /**
+   * Fire a power. `at` is {x, y} in board pixels for targeted powers and is
+   * ignored for the two global ones. Returns { ok, msg } so the UI can react.
+   */
+  castPower(key, at) {
+    const def = POWERS[key];
+    if (!def) return { ok: false, msg: 'Unknown power' };
+    if (!this.canCast(key)) return { ok: false, msg: 'Recharging' };
+
+    if (def.target) {
+      const x = Number(at?.x), y = Number(at?.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, msg: 'Pick a spot on the track' };
+      const hit = empTargets(this.enemies, x, y, def.radius);
+      for (const e of hit) {
+        e.stun = Math.max(e.stun || 0, def.stun);
+        if (e.bubble > 0) {
+          e.bubble = 0;
+          e.bubbleBreak = 0.45;
+          this.particles.spawn('shard', e.x, e.y, { count: 10, speed: 190, life: 0.4, size: 9 });
+        }
+      }
+      this.effects.push({ id: nextId(), kind: 'shockwave', x, y, r: def.radius * TILE, life: 0.6, maxLife: 0.6 });
+      this.particles.spawn('spark', x, y, { count: 30, speed: 320, life: 0.6, size: 13 });
+      this.addShake(5);
+      this.cue('shatter');
+      this.post('banner', 'ORBITAL EMP — ' + hit.length + ' stunned', x, y - 24);
+    } else if (key === 'overclock') {
+      this.powers.buffs.overclock = def.duration;
+      this.effects.push({ id: nextId(), kind: 'overclock', x: 0, y: 0, life: def.duration, maxLife: def.duration });
+      for (const t of this.towers) t.overclock = def.duration;
+      this.cue('chime');
+      this.post('banner', 'OVERCLOCK SURGE', 11 * TILE, 5 * TILE);
+    } else if (key === 'scrap') {
+      this.powers.buffs.scrap = def.duration;
+      this.cue('coin');
+      this.post('banner', 'SCRAP MAGNET +35%', 11 * TILE, 5 * TILE);
+    }
+    startCooldown(this.powers, key, this.powerReduction());
+    return { ok: true, def };
+  }
+
+  // ---- roguelike draft ----------------------------------------------------
+  // A boss death pauses the run and offers three cards. `draft` is the pause:
+  // tick() refuses to advance while it is set, so the pick is never a race.
+  openDraft(wave = this.wave) {
+    const offer = draftFor(wave, this.runSeed, this.cards);
+    if (!offer.length) return null;
+    this.draft = { wave, offer, openedAt: this.time };
+    this.cue('chime');
+    this.post('banner', '★ BOSS DRAFT — choose a card', 11 * TILE, 4 * TILE);
+    return this.draft;
+  }
+
+  takeCard(key) {
+    if (!this.draft) return { ok: false, msg: 'No draft open' };
+    if (!this.draft.offer.includes(key)) return { ok: false, msg: 'Not on offer' };
+    this.cards.push(key);
+    this.perks = collectPerks(this.cards);
+    this.powers.buffs.overclock = 0;   // keep the run honest: no re-buffing mid-draft
+    this.draft = null;
+    this.post('banner', 'CARD: ' + key.toUpperCase(), 11 * TILE, 5 * TILE);
+    this.cue('chime');
+    return { ok: true, cards: [...this.cards] };
+  }
+
+  // ---- relic overcharge pad ----------------------------------------------
+  claimPad(x, y) {
+    this.pad = { x, y };
+    this.post('banner', 'RELIC PAD — +25% range & damage nearby', x * TILE, y * TILE);
+    return this.pad;
+  }
+
+  /** +25% range and damage for towers within the pad's radius. */
+  padBonus(t) {
+    if (!this.pad || !t) return 1;
+    const px = this.pad.x * TILE + TILE / 2, py = this.pad.y * TILE + TILE / 2;
+    // a Tower keeps tile coords in x/y and its pixel centre in px/py; a plain
+    // {x,y} from a test is treated as a pixel position. Mixing the two would
+    // silently disable the pad.
+    const tx = Number.isFinite(t.px) ? t.px : t.x * TILE + TILE / 2;
+    const ty = Number.isFinite(t.py) ? t.py : t.y * TILE + TILE / 2;
+    return dist2({ x: tx, y: ty }, { x: px, y: py }) <= (3 * TILE) ** 2 ? 1.25 : 1;
+  }
+
+  // ---- send-a-wave (1v1) --------------------------------------------------
+  addIncome(n) {
+    const v = Math.max(0, Math.floor(Number(n) || 0));
+    this.income = Math.min(400, (this.income || 0) + v);
+    return this.income;
+  }
+
+  /** A received attack: pendingRaids entries plus any fog. */
+  receiveAttack(kind) {
+    const res = applyAttack(this, kind);
+    if (res.ok) this.attackLog.push({ kind, at: this.time });
+    return res;
+  }
+
   build(x, y, type) {
     type = TOWER_ALIASES[type] || type;
     const def = TOWERS[type];
     if (!def) return { ok: false, msg: 'Unknown tower' };
     if (!isBuildable(x, y)) return { ok: false, msg: 'Cannot build there' };
     if (this.towers.some(t => t.x === x && t.y === y)) return { ok: false, msg: 'Tile occupied' };
-    if (!this.canAfford(def.cost)) return { ok: false, msg: 'Not enough gold' };
-    this.charge(def.cost);
+    const price = Math.round(def.cost * (this.dailyFx?.buildCost || 1));
+    if (!this.canAfford(price)) return { ok: false, msg: 'Not enough gold' };
+    this.charge(price);
     const c = tileCenter(x, y);
     this.towers.push(new Tower({ id: nextId(), x, y, type, level: 0 }));
     this.post('ring', null, c.x, c.y);
@@ -319,7 +462,10 @@ export class Game {
       mech: def.mech || null,
       // a Shieldbearer starts with one energy bubble that eats a heavy hit
       bubble: def.mech?.shieldBubble ? 1 : (type === 'shield' ? 1 : 0),
-      enraged: false
+      enraged: false,
+      stun: 0, freezeT: 0,
+      // daily IRON CURTAIN adds armour to every enemy
+      armor: def.armor + (this.dailyFx?.armor || 0)
     });
     this.enemies.push(e);
   }
@@ -327,9 +473,21 @@ export class Game {
   // ---- tick ---------------------------------------------------------------
   tick(dt) {
     if (this.gameOver) return;
+    // A draft card is a hard pause: nothing advances while the player chooses,
+    // so a wave cannot creep toward the core behind the card overlay.
+    if (this.draft) return;
     this.time += dt;
     if (this.stunT > 0) this.stunT = Math.max(0, this.stunT - dt);
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 26);
+    if (this.fogT > 0) this.fogT = Math.max(0, this.fogT - dt);
+    tickPowers(this.powers, dt);
+    // a draft queued by a boss death opens once the board has settled
+    if (this.draftDelay > 0) {
+      this.draftDelay = Math.max(0, this.draftDelay - dt);
+      if (this.draftDelay === 0) this.openDraft(this.draftWave || this.wave);
+    }
+    for (const t of this.towers) if (t.overclock > 0) t.overclock = Math.max(0, t.overclock - dt);
+    this.updatePuddles(dt);
 
     if (this.waveState === 'prep') {
       this.countdown -= dt;
@@ -367,9 +525,16 @@ export class Game {
 
   endWave() {
     const w = WAVES[Math.min(this.wave - 1, WAVES.length - 1)];
-    const reward = Math.round((w.reward || 30) * (this.wave > WAVES.length ? 1.3 : 1) * 1.35 * this.diff.waveReward);
+    const dailyReward = this.dailyFx?.waveReward || 1;
+    const reward = Math.round((w.reward || 30) * (this.wave > WAVES.length ? 1.3 : 1) * 1.35 * this.diff.waveReward * dailyReward);
     this.gold += reward;
     this.goldEarned += reward;
+    // versus: every wave pays the income bought with Send-a-Wave
+    if (this.income > 0) {
+      this.gold += this.income;
+      this.goldEarned += this.income;
+      this.post('float', '+' + this.income + 'g income', 8 * TILE, 11 * TILE);
+    }
     // interest: 5% of bank, cap 40 — rewards saving
     const rate = this.charm('coffer').interest || 0.06;
     const cap = this.charm('coffer').interestCap || 55;
@@ -484,8 +649,12 @@ export class Game {
         }
       }
 
-      const speed = e.speed * (1 - e.slowAmt) * (1 - (this.charm('hourglass').slowAll || 0));
-      e.dist += speed * dt;
+      // stunned (EMP) or frozen solid (Absolute Zero) enemies hold position
+      if (e.stun > 0) e.stun = Math.max(0, e.stun - dt);
+      if (e.freezeT > 0) e.freezeT = Math.max(0, e.freezeT - dt);
+      const frozen = e.freezeT > 0;
+      const speed = frozen ? 0 : e.speed * (1 - e.slowAmt) * (1 - (this.charm('hourglass').slowAll || 0));
+      if (e.stun <= 0) e.dist += speed * dt;
       const { ground, air } = this.paths;
       const pts = e.flying ? air : ground;
       const pos = pointAt(pts, e.dist);
@@ -529,11 +698,19 @@ export class Game {
     // each merge is +45% damage and +8% rate, stacking without a level cap
     const ocDmg = 1 + (t.oc || 0) * 0.45;
     const ocRate = 1 + (t.oc || 0) * 0.08;
+    // ---- expansion multipliers (all default to 1 so an ordinary run is
+    // bit-for-bit what it was before this feature existed) ----------------
+    const daily = this.dailyFx;
+    const dmgMult = (daily?.towerDmg || 1) * (daily?.baseDmg || 1) * this.padBonus(t);
+    const rangeMult = daily?.range || 1;
+    // Overclock: double rate while the buff is up
+    const clock = (this.powers?.buffs?.overclock || 0) > 0 ? 2 : 1;
     return {
       type: t.type,
-      dmg: lv.dmg * (1 + sup.dmg) * ocDmg,
-      rate: lv.rate * ocRate,
-      range: (lv.range + sup.range) * TILE,
+      dmg: lv.dmg * (1 + sup.dmg) * ocDmg * dmgMult,
+      rate: lv.rate * ocRate * clock,
+      crit: (this.powers?.buffs?.overclock || 0) > 0,
+      range: (lv.range + sup.range) * TILE * rangeMult,
       splash: def.splash,
       chain: def.chain,
       slow: def.slow,
@@ -585,7 +762,9 @@ export class Game {
       this.cue('zap', { pan });
       const hits = [target];
       let cur = target;
-      for (let i = 1; i < st.chain; i++) {
+      const chainLen = (st.chain || 0) + (this.perks?.chainBonus || 0);
+      const bounce = 0.72 + (this.perks?.bounceBonus || 0);
+      for (let i = 1; i < chainLen; i++) {
         let nxt = null, nd = Infinity;
         const lim = (1.9 * TILE) ** 2;
         for (const e of this.enemies) {
@@ -600,7 +779,7 @@ export class Game {
         this.projectiles.push(new SparkBeam(prev, { x: hits[i].x, y: hits[i].y }, this.skinColor('#c4a6ff')));
         this.particles.spawn('spark', hits[i].x, hits[i].y, { count: 5, speed: 110, life: 0.3, size: 8 });
         prev = { x: hits[i].x, y: hits[i].y };
-        this.damage(hits[i], st.dmg * (i === 0 ? 1 : 0.72), { ...st, type: 'chain' }, true);
+        this.damage(hits[i], st.dmg * (i === 0 ? 1 : bounce), { ...st, type: 'chain' }, true);
       }
       return;
     }
@@ -637,6 +816,13 @@ export class Game {
       this.damage(e, shot.dmg, { air: true, ground: true, type: 'cryo' }, true);
       e.slowAmt = Math.max(e.slowAmt, st.slow || 0.42);
       e.slowT = st.slowTime || 1.7;
+      // ABSOLUTE ZERO: a chance to lock the target in ice entirely
+      const chance = this.perks?.cryoFreeze || 0;
+      if (chance > 0 && this.rng() < chance) {
+        e.freezeT = Math.max(e.freezeT || 0, this.perks.freezeTime || 1.5);
+        this.effects.push({ id: nextId(), kind: 'frozen', x: e.x, y: e.y, life: 0.5, maxLife: 0.5 });
+        this.post('float', 'FROZEN', e.x, e.y - e.size - 10);
+      }
     }
     this.particles.spawn('shard', shot.x, shot.y, { count: 14, speed: 170, life: 0.55, size: 11, gravity: 240 });
     this.effects.push({ id: nextId(), kind: 'frost', x: shot.x, y: shot.y, life: 0.4, maxLife: 0.4 });
@@ -647,6 +833,28 @@ export class Game {
     this.particles.spawn('ember', shell.tx, shell.ty, { count: 18, speed: 210, life: 0.6, size: 15, gravity: 140 });
     this.particles.spawn('smoke', shell.tx, shell.ty, { count: 10, speed: 80, life: 0.9, size: 26, lift: 20 });
     this.effects.push({ id: nextId(), kind: 'fire', x: shell.tx, y: shell.ty, life: 0.35, maxLife: 0.35 });
+    // THERMITE ROUNDS: leave a burning plasma puddle on the track
+    const puddle = this.perks?.puddle || 0;
+    if (puddle > 0) this.puddles.push({ x: shell.tx, y: shell.ty, life: puddle, maxLife: puddle, tick: 0 });
+  }
+
+  // Plasma puddles burn whatever walks through them, independent of towers.
+  updatePuddles(dt) {
+    if (!this.puddles || !this.puddles.length) return;
+    for (let i = this.puddles.length - 1; i >= 0; i--) {
+      const p = this.puddles[i];
+      p.life -= dt;
+      if (p.life <= 0) { this.puddles.splice(i, 1); continue; }
+      p.tick -= dt;
+      if (p.tick > 0) continue;
+      p.tick = 0.25;
+      const r2 = PUDDLE_RADIUS * PUDDLE_RADIUS;
+      for (const e of [...this.enemies]) {
+        if (e.flying) continue;
+        if (dist2(e, p) > r2) continue;
+        this.damage(e, PUDDLE_DPS * 0.25, { air: false, ground: true, type: 'thermite', pierceAll: false }, true);
+      }
+    }
   }
 
   onToxImpact(glob) {
@@ -665,6 +873,8 @@ export class Game {
   damage(e, amount, st, ignoreArmor) {
     if (!e || e.dead) return;
     const kind = st?.type || 'spark';
+    // remembered so killEnemy can tell whether a RAIL shot landed the kill
+    e.lastHitKind = kind;
 
     // SHIELDER bubble: the first heavy hit is absorbed outright
     if (e.bubble > 0 && amount >= 25) {
@@ -682,7 +892,7 @@ export class Game {
     // SHATTER: a chilled target hit by RAIL or BLAST takes 2.5x
     const shatter = e.slowT > 0 && (kind === 'rail' || kind === 'blast');
     if (shatter) {
-      dmg *= 2.5;
+      dmg *= 2.5 * (this.dailyFx?.shatter || 1);
       e.shatterFlash = 0.35;
       this.combo.shatters++;
       this.combo.chain++;
@@ -739,7 +949,14 @@ export class Game {
     const e = this.enemies[index];
     if (!e) return;
     const def = ENEMIES[e.type];
-    const bounty = Math.round(def.gold * 1.25 * (1 + (this.charm('lodestone').bounty || 0)) * this.diff.bounty);
+    const scrape = (this.powers?.buffs?.scrap || 0) > 0 ? POWERS.scrap.bonus : 0;
+    const bounty = bountyFor(e, {
+      charm: this.charm('lodestone').bounty || 0,
+      diff: this.diff.bounty,
+      scrap: scrape,
+      bountyHunter: this.perks?.railBounty || 0,
+      killKind: e.lastHitKind || ''
+    });
     this.gold += bounty;
     this.goldEarned += bounty;
     this.kills++;
@@ -748,6 +965,12 @@ export class Game {
       this.addShake(7);
       this.cue('boom');
       this.cue('chime');
+      // Every fifth wave the boss drops a draft card. The delay lets the
+      // death animation finish before the board freezes.
+      if (isBossWave(this.wave) && !this.draft && this.draftDelay <= 0 && this.cards.length < 5) {
+        this.draftDelay = 1.1;
+        this.draftWave = this.wave;
+      }
     } else {
       this.cue('hit', { gain: 0.4, pan: SfxPan(e.x, this.map.width) });
     }
@@ -843,7 +1066,9 @@ export class Game {
       wave: this.wave, waveState: this.waveState, countdown: this.countdown,
       kills: this.kills, leaks: this.leaks, time: this.time,
       towers: this.towers.map(t => ({ id: t.id, x: t.x, y: t.y, type: t.type, level: t.level, spent: t.spent })),
-      charms: [...this.charms]
+      charms: [...this.charms],
+      cards: [...this.cards], income: this.income, runSeed: this.runSeed,
+      daily: this.daily ? this.daily.date : null, pad: this.pad
     };
   }
 
@@ -868,6 +1093,16 @@ export class Game {
     g.startedAt = num(data.startedAt, Date.now());
     for (const c of Array.isArray(data.charms) ? data.charms : []) {
       if (CHARMS[c]) g.charms.add(c);
+    }
+    // cards are re-validated: an unknown key would otherwise inject a perk
+    for (const c of Array.isArray(data.cards) ? data.cards : []) {
+      if (CARDS[c] && !g.cards.includes(c)) g.cards.push(c);
+    }
+    g.perks = collectPerks(g.cards);
+    g.income = Math.max(0, Math.min(400, Math.floor(num(data.income, 0))));
+    g.runSeed = Math.max(1, Math.floor(num(data.runSeed, g.runSeed)));
+    if (data.pad && Number.isFinite(Number(data.pad.x)) && Number.isFinite(Number(data.pad.y))) {
+      g.pad = { x: Math.floor(num(data.pad.x, 0)), y: Math.floor(num(data.pad.y, 0)) };
     }
     const towers = Array.isArray(data.towers) ? data.towers : [];
     for (const t of towers) {
@@ -894,7 +1129,9 @@ export class Game {
       enemies: this.enemies.map(e => [e.id, e.x, e.y, e.hp, e.maxHp, e.size, e.color, e.flying ? 1 : 0, e.slowAmt > 0 ? 1 : 0, e.poisonT > 0 ? 1 : 0, Math.round(e.dist)]),
       kills: this.kills, leaks: this.leaks, time: Math.round(this.time * 10) / 10,
       gameOver: this.gameOver, won: this.won, reason: this.gameOverReason,
-      role: this.role || null, invasion: this.invasion || null
+      role: this.role || null, invasion: this.invasion || null,
+      score: this.kills * 10 + Math.max(0, this.wave - 1) * 120 + Math.floor(this.goldEarned),
+      income: this.income || 0
     };
   }
 }

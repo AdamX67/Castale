@@ -3,6 +3,7 @@
 // itself with additive blending, handling its own frame rate and rotation.
 // ---------------------------------------------------------------------------
 import { TOWERS, TILE, ENEMIES } from '../config.js';
+import { CAPYBARA, PARTY_TRAILS } from '../secrets.js';
 import {
   towerSprites, getTowerSkin, enemyFrames, ENEMY_FRAMES, hpBarSprite, cryoCrystalFrames,
   blastFireballFrames, particleSprite, pathPulseSprite, lockOverlaySprite,
@@ -269,6 +270,9 @@ export class Enemy {
   }
 
   draw(ctx, game) {
+    // PARTY MODE is purely cosmetic: the same enemy, drawn as a glowing
+    // capybara. It is checked first so the sprite cache is never touched.
+    if (game?.party) { this.drawCapybara(ctx, game); return; }
     const set = this.frames();
     if (!set || !set.frames || !set.frames.length) { this.drawFallback(ctx); return; }
     const probe = set.frames[0];
@@ -433,6 +437,102 @@ export class Enemy {
     ctx.fill();
     ctx.restore();
     this.drawHpBar(ctx, y - r - 4);
+  }
+
+  // ---------------------------------------------------------------- capybara
+  // A rounded body, a blunt snout, two ears and a stubby tail, all additive so
+  // it fits the neon board. The rainbow trail is a lagging history of past
+  // positions, tinted per enemy so a crowd still reads as separate animals.
+  drawCapybara(ctx, game) {
+    const s = Math.max(7, this.size);
+    const scale = this.boss ? 1.7 : 1;
+    const R = s * scale;
+    const bob = Math.sin(this.animT * 4) * (this.flying ? 3 : 1.2);
+    const x = this.x, y = this.y + bob - (this.flying ? 6 : 0);
+    const trail = PARTY_TRAILS[this.id % PARTY_TRAILS.length];
+
+    // ---- rainbow trail (old positions, fading out)
+    if (!this._trail) this._trail = [];
+    this._trail.push({ x, y });
+    if (this._trail.length > 10) this._trail.shift();
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < this._trail.length; i++) {
+      const p = this._trail[i];
+      const a = (i / this._trail.length) * 0.35;
+      const col = PARTY_TRAILS[(this.id + i) % PARTY_TRAILS.length];
+      ctx.globalAlpha = a;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, R * (0.25 + (i / this._trail.length) * 0.4), 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // ---- body
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = trail;
+    ctx.beginPath(); ctx.ellipse(0, 0, R * 1.15, R * 0.85, 0, 0, TAU); ctx.fill();
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = CAPYBARA.body;
+    ctx.beginPath(); ctx.ellipse(0, 0, R, R * 0.74, 0, 0, TAU); ctx.fill();
+    // belly
+    ctx.fillStyle = CAPYBARA.belly;
+    ctx.beginPath(); ctx.ellipse(0, R * 0.26, R * 0.7, R * 0.34, 0, 0, TAU); ctx.fill();
+    // head sits forward-right: the lane runs left to right on every map
+    const hx = R * 0.86, hy = -R * 0.14;
+    ctx.fillStyle = CAPYBARA.body;
+    ctx.beginPath(); ctx.ellipse(hx, hy, R * 0.46, R * 0.4, 0, 0, TAU); ctx.fill();
+    // snout
+    ctx.fillStyle = CAPYBARA.muzzle;
+    ctx.beginPath(); ctx.ellipse(hx + R * 0.3, hy + R * 0.12, R * 0.2, R * 0.16, 0, 0, TAU); ctx.fill();
+    // ears
+    ctx.fillStyle = CAPYBARA.body;
+    for (const dx of [-0.2, 0.16]) {
+      ctx.beginPath(); ctx.arc(hx + R * dx, hy - R * 0.34, R * 0.11, 0, TAU); ctx.fill();
+    }
+    // eye
+    ctx.fillStyle = CAPYBARA.eye;
+    ctx.beginPath(); ctx.arc(hx + R * 0.16, hy - R * 0.06, Math.max(1, R * 0.075), 0, TAU); ctx.fill();
+    // tail
+    ctx.fillStyle = CAPYBARA.body;
+    ctx.beginPath(); ctx.arc(-R * 0.98, -R * 0.16, R * 0.16, 0, TAU); ctx.fill();
+
+    // hit feedback still has to read, so a flash ring is drawn on top
+    if (this.hitFlash > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.min(0.9, this.hitFlash * 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.9, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+
+    // status overlays that matter in play
+    if (this.freezeT > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = 'rgba(200,245,255,0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, R * 1.35, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+    if (this.stun > 0) {
+      const a = 0.4 + 0.4 * Math.sin(this.animT * 18);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#7ee7ff';
+      ctx.font = `700 ${Math.round(R * 0.9)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('✦', x, y - R * 1.5);
+      ctx.restore();
+    }
+    this.drawHpBar(ctx, y - R * 1.15);
   }
 
   drawHpBar(ctx, top) {
