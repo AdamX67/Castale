@@ -63,6 +63,14 @@ The shop (`B` or the SHOP button) now has two tabs. **Charms** are one-time purc
 
 Prices scale 4% per wave so late-run buys are a real decision. Owned charms appear as a strip above the build dock, and the shop tile flips to `ACTIVE THIS RUN`. Effects live in `Game.charm()` / `Game.buyCharm()` and are applied at the exact point that matters — bounty on kill, armour in `damage()`, speed in `updateEnemies()`, interest in `endWave()` — so none of them is cosmetic.
 
+### Board size on phones
+
+The map is 30x16 tiles, so on a portrait phone the *width* is the limit: at 412px wide it renders about 408x218. Two changes help:
+
+- The board now fills its stage (2px padding instead of 16px, full width, `100dvh` rows), and the dock is split into a controls row plus the tower strip so nothing is clipped.
+- A **zoom** button joins the controls on small screens (100% → 150% → 200%, remembered in `localStorage`). Zoomed in, the board expands past the stage and pans — 150% makes tiles about 20px, which is tappable.
+- The canvas backing store now matches the rendered size (`cssWidth / 1320`, so 1x on a phone) instead of always 2x, and re-measures on `ResizeObserver` and orientation change.
+
 ### Tower dock on small screens
 
 The build bar is the busiest part of the HUD, so it adapts rather than shrinking:

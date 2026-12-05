@@ -517,19 +517,39 @@ p { line-height: 1.55; }
    used to be squeezed until the name/clipped panel vanished. Instead the row
    scrolls horizontally with real DOM labels that can never be cropped away. */
 @media (max-width: 760px), (max-height: 620px) {
-  .gameRoot { height: 100dvh; grid-template-rows: 52px minmax(0, 1fr) auto; }
+  .gameRoot {
+    height: 100dvh;
+    /* top bar | board (everything that's left) | controls | tower strip */
+    grid-template-rows: 46px minmax(0, 1fr) auto auto;
+  }
   .hotkeys { display: none; }
+  .charmBar { padding: 0 8px 4px; gap: 4px; }
+  .charmPip { font-size: 8px; padding: 2px 6px; }
   .topBar { grid-template-columns: auto 1fr auto; gap: 8px; padding: 0 10px; }
   .tbLabel, .bestRow b { display: none; }
   .score { font-size: 21px; }
   .metric { font-size: 12px; }
   .lifeBar { width: 44px; }
-  .boardStage { padding: 8px; }
-
-  .dock {
-    grid-template-columns: minmax(0, 1fr); gap: 8px;
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  .boardStage {
+    padding: 2px; place-items: stretch;
+    align-items: center; justify-items: stretch;
   }
+  #board {
+    width: 100%; height: auto; max-height: 100%;
+    border-radius: 4px; touch-action: manipulation;
+  }
+
+  /* the dock splits: controls row first, tower strip underneath */
+  .dock {
+    display: contents;
+  }
+  .dockRight {
+    grid-row: 3;
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 6px 8px 0;
+    background: rgba(9, 12, 24, 0.95); border-top: 1px solid var(--line2);
+  }
+  .shopBar { grid-row: 4; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }
   .shopBar {
     grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 80px;
     gap: 7px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity;
@@ -537,16 +557,15 @@ p { line-height: 1.55; }
   }
   .shopBar::-webkit-scrollbar { display: none; }
   .towerCard {
-    padding: 7px 5px 6px; scroll-snap-align: start; min-height: 104px;
-    justify-content: flex-start; gap: 3px;
+    padding: 5px 4px 4px; scroll-snap-align: start; min-height: 84px;
+    justify-content: flex-start; gap: 2px;
   }
-  .towerCard .tsprite { height: 34px; }
+  .towerCard .tsprite { height: 26px; }
   .towerCard .tname { font-size: 9.5px; letter-spacing: 0.04em; }
   .towerCard .tsub { font-size: 7.5px; letter-spacing: 0; }
   .towerCard .tc { font-size: 10px; }
   .towerCard .tkey { font-size: 7.5px; top: 3px; left: 4px; }
 
-  .dockRight { flex-direction: row; align-items: center; gap: 8px; width: 100%; }
   .waveInfo { flex: 1; min-width: 0; width: auto; font-size: 9px; padding: 5px 8px; text-align: left; }
   .dockCtl .sqBtn { width: 34px; height: 34px; font-size: 12px; }
   .startBtn.compact { padding: 6px 12px; }
@@ -925,3 +944,27 @@ p { line-height: 1.55; }
   .chatInputRow { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
   .chatInputRow .input { font-size: 16px; } /* stops iOS zoom-on-focus */
 }
+
+
+/* ============================ board zoom ============================
+   A 30x16 map on a portrait phone is only ~220px tall, which is too small to
+   tap precisely. Zoom expands the canvas beyond the stage so it pans. */
+.zoomBtn { display: none; }
+@media (max-width: 760px), (max-height: 620px) {
+  .zoomBtn { display: grid; }
+}
+.boardStage.zoomed {
+  overflow: auto; place-items: start; justify-items: start;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+}
+.boardStage.zoomed #board {
+  width: var(--board-zoom, 150%); max-width: none; max-height: none; height: auto;
+  border-radius: 0;
+}
+.zoomTag {
+  position: absolute; top: 6px; right: 8px; z-index: 3;
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; padding: 3px 7px;
+  border-radius: 4px; color: var(--cyan); background: rgba(9, 12, 24, 0.85);
+  border: 1px solid rgba(94, 233, 255, 0.4); display: none;
+}
+.zoomTag.show { display: block; }
