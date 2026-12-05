@@ -187,7 +187,10 @@ const SPRITE_FOR = {
   shield: 'shielder',
   healer: 'shielder',
   splitter: 'splitter',
-  spawnling: 'mini'
+  spawnling: 'mini',
+  emp: 'disruptor',
+  medic: 'medic',
+  phase: 'phantom'
 };
 const TINT_FOR = {
   grunt: '#9ca3af',
@@ -195,7 +198,10 @@ const TINT_FOR = {
   flyer: '#67e8f9',
   shield: '#cbd5e1',
   healer: '#86efac',
-  boss: '#ef4444'
+  boss: '#ef4444',
+  emp: '#c084fc',
+  medic: '#4ade80',
+  phase: '#a5b4fc'
 };
 
 const tintCache = new Map();
@@ -229,6 +235,12 @@ export class Enemy {
     this.frame = 0;
     this.hitFlash = 0;
     this.healPulse = 0;
+    this.shatterFlash = 0;
+    this.bubbleBreak = 0;
+    this.empT = 0;
+    this.empPulse = 0;
+    this.blinked = false;
+    this.stun = 0;
     this.slowAmt = this.slowAmt || 0;
     this.slowT = 0;
     this.poisonT = 0;
@@ -252,6 +264,8 @@ export class Enemy {
     this.frame = Math.floor(this.animT * this.fps) % ENEMY_FRAMES;
     if (this.hitFlash > 0) this.hitFlash -= dt;
     if (this.healPulse > 0) this.healPulse -= dt;
+    if (this.shatterFlash > 0) this.shatterFlash -= dt;
+    if (this.bubbleBreak > 0) this.bubbleBreak -= dt;
   }
 
   draw(ctx, game) {
@@ -295,9 +309,86 @@ export class Enemy {
     }
     ctx.restore();
 
-    // status auras
+    // ---- mechanic visuals ------------------------------------------------
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+
+    // SHIELDER: shimmering bubble that pops on the first heavy hit
+    if (this.bubble > 0) {
+      const swing = 0.5 + 0.5 * Math.sin(this.animT * 4);
+      const br = this.size * (1.55 + swing * 0.07);
+      const bg = ctx.createRadialGradient(this.x, y, br * 0.55, this.x, y, br);
+      bg.addColorStop(0, 'rgba(120,200,255,0)');
+      bg.addColorStop(0.82, `rgba(140,210,255,${0.10 + swing * 0.07})`);
+      bg.addColorStop(1, `rgba(190,235,255,${0.30 + swing * 0.18})`);
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(this.x, y, br, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(190,235,255,0.55)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.arc(this.x, y, br, 0, TAU); ctx.stroke();
+      // hex facets read as "energy field" rather than a plain circle
+      ctx.strokeStyle = 'rgba(140,210,255,0.30)';
+      ctx.lineWidth = 0.8;
+      for (let i = 0; i < 3; i++) {
+        const a0 = this.animT * 0.6 + i * (TAU / 3);
+        ctx.beginPath();
+        ctx.arc(this.x, y, br * 0.82, a0, a0 + 1.1);
+        ctx.stroke();
+      }
+    } else if (this.bubbleBreak > 0) {
+      const a = this.bubbleBreak / 0.45;
+      ctx.strokeStyle = `rgba(200,240,255,${a * 0.9})`;
+      ctx.lineWidth = 2.2 * a;
+      ctx.beginPath(); ctx.arc(this.x, y, this.size * 1.6 + (1 - a) * 22, 0, TAU); ctx.stroke();
+    }
+
+    // BOSS ENRAGE: flashing red aura once it drops under half health
+    if (this.enraged) {
+      const beat = 0.5 + 0.5 * Math.sin(this.animT * 13);
+      ctx.globalAlpha = 0.35 + beat * 0.4;
+      const er = this.size * (2.0 + beat * 0.25);
+      const eg = ctx.createRadialGradient(this.x, y, this.size * 0.6, this.x, y, er);
+      eg.addColorStop(0, 'rgba(255,60,60,0)');
+      eg.addColorStop(0.7, 'rgba(255,50,70,0.28)');
+      eg.addColorStop(1, 'rgba(255,0,40,0)');
+      ctx.fillStyle = eg;
+      ctx.beginPath(); ctx.arc(this.x, y, er, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // EMP DISRUPTOR: purple pulse ring
+    if (this.type === 'emp') {
+      const pulse = 0.5 + 0.5 * Math.sin(this.animT * 6);
+      ctx.strokeStyle = `rgba(192,132,252,${0.25 + pulse * 0.3})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(this.x, y, this.size * (1.25 + pulse * 0.25), 0, TAU); ctx.stroke();
+      if (this.empPulse > 0) {
+        const a = this.empPulse / 0.45;
+        ctx.strokeStyle = `rgba(216,180,254,${a})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(this.x, y, this.size + (1 - a) * 46, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = `rgba(192,132,252,${a * 0.5})`;
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(this.x, y, this.size + (1 - a) * 46, 0, TAU); ctx.stroke();
+      }
+    }
+
+    // MEDIC DRONE: tether beams to everything it is healing
+    if (this.type === 'medic') {
+      const pulse = 0.5 + 0.5 * Math.sin(this.animT * 5);
+      ctx.strokeStyle = `rgba(74,222,128,${0.22 + pulse * 0.2})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(this.x, y, this.size * (1.2 + pulse * 0.2), 0, TAU); ctx.stroke();
+    }
+
+    // SHATTER: white-hot rim ring on the frame the combo lands
+    if (this.shatterFlash > 0) {
+      const a = this.shatterFlash / 0.35;
+      ctx.strokeStyle = `rgba(230,251,255,${a})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(this.x, y, this.size * (1.1 + (1 - a) * 0.5), 0, TAU); ctx.stroke();
+    }
+
     if (this.slowAmt > 0) {
       ctx.strokeStyle = 'rgba(159,228,255,0.9)';
       ctx.lineWidth = 1.6;
@@ -515,10 +606,11 @@ export class CryoCrystal {
 }
 
 export class BlastShell {
-  constructor(from, target, dmg, splash) {
+  constructor(from, target, dmg, splash, kind = 'blast') {
     this.x = from.x; this.y = from.y;
     this.tx = target.x; this.ty = target.y;
     this.dmg = dmg; this.splash = splash;
+    this.owner = kind;
     this.speed = 620;
     this.t = 0;
     this.dead = false;

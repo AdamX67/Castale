@@ -2,7 +2,7 @@ import {
   TILE, MAP, MAPS, COLS, ROWS, PATH, AIR_PATH, PATH_TILES, isBuildable,
   TOWERS, UPGRADE_COST, ENEMIES, WAVES, RAID_SENDERS,
   START_GOLD_COOP, START_GOLD_VERSUS, START_LIVES, TOWER_ALIASES,
-  CHARMS, charmPrice, DIFFICULTIES
+  CHARMS, charmPrice, DIFFICULTIES, RAPID_FIRE_RESIST
 } from '../config.js';
 import {
   Tower, Enemy, Particles, SparkBeam, RailBeam, CryoCrystal, BlastShell, ToxGlob
@@ -60,6 +60,8 @@ function pointAt(pts, dist) {
 
 
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+// stereo position of a board event, so sounds track the action left-to-right
+const SfxPan = (x, width) => (width ? Math.max(-1, Math.min(1, (x / width) * 2 - 1)) * 0.55 : 0);
 const T = TILE * TILE;
 
 export class Game {
@@ -101,11 +103,26 @@ export class Game {
     this.interest = 0;
     this.charms = new Set();   // charm keys bought this run
     this.gameOverReason = '';
+    // ---- arcade juice / combat state (read by the renderer + sfx) ----------
+    this.shake = 0;            // decays every tick; renderer offsets the board
+    this.combo = { shatters: 0, chain: 0, lastKill: -9, best: 0 };
+    this.stunT = 0;            // board-wide tower stun from a Disruptor
+    this.sfxQueue = [];        // drained by main.js so the engine stays pure
+    this.lastWaveNote = '';
+    this.startedAt = this.startedAt || Date.now();
   }
 
   post(kind, text, x, y) {
     this.effects.push({ id: nextId(), kind, text, x, y, life: kind === 'float' ? 1.0 : 0.35, maxLife: 1.0 });
   }
+
+  // the engine never touches Audio directly: it queues events and main.js
+  // plays them, so a headless test can run a whole wave silently
+  cue(name, opts = {}) {
+    if (this.sfxQueue.length < 24) this.sfxQueue.push({ name, ...opts });
+  }
+
+  addShake(n) { this.shake = Math.min(14, this.shake + n); }
 
   // ---- economy / building -------------------------------------------------
   canAfford(n) { return this.infiniteGold || this.gold >= n; }
@@ -165,6 +182,45 @@ export class Game {
     return { ok: true };
   }
 
+  // ---- merging -----------------------------------------------------------
+  // Only towers that are adjacent, identical in type and level can merge. The
+  // result inherits the total spend (so selling is fair) and gains a tier.
+  mergeCandidates(a, b) {
+    if (!a || !b || a.id === b.id) return { ok: false, msg: 'Pick two towers' };
+    if (a.type !== b.type) return { ok: false, msg: 'Towers must match' };
+    if (a.level !== b.level) return { ok: false, msg: 'Same level required' };
+    if (a.oc || b.oc) return { ok: false, msg: 'Already overcharged' };
+    const adjacent = Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
+    if (!adjacent) return { ok: false, msg: 'Must be side by side' };
+    return { ok: true };
+  }
+
+  merge(idA, idB) {
+    const a = this.towers.find(t => t.id === idA);
+    const b = this.towers.find(t => t.id === idB);
+    const check = this.mergeCandidates(a, b);
+    if (!check.ok) return check;
+    const idx = this.towers.indexOf(b);
+    a.oc = (a.oc || 0) + 1;
+    a.spent += b.spent;
+    a.level = Math.min(2, a.level);
+    a.mergePop = 0.6;
+    this.towers.splice(idx, 1);
+    this.effects.push({ id: nextId(), kind: 'ring', x: a.px, y: a.py, life: 0.5, maxLife: 0.5 });
+    this.particles.spawn('spark', a.px, a.py, { count: 22, speed: 210, life: 0.5, size: 12 });
+    this.cue('merge');
+    this.post('banner', 'OVERCHARGED ' + TOWERS[a.type].name, a.px, a.py - 26);
+    return { ok: true, tower: a };
+  }
+
+  // merge target for a tower: the nearest side-by-side identical neighbour
+  mergePartner(t) {
+    if (!t) return null;
+    return this.towers.find(o => o.id !== t.id && o.type === t.type &&
+      o.level === t.level && !o.oc &&
+      Math.abs(o.x - t.x) + Math.abs(o.y - t.y) === 1) || null;
+  }
+
   sell(id) {
     const i = this.towers.findIndex(o => o.id === id);
     if (i < 0) return { ok: false, msg: 'No tower' };
@@ -222,7 +278,10 @@ export class Game {
     this.queues = qs;
     this.spawnQueue = qs;
     this.waveHpScale = scale;
+    this.lastWaveNote = w.note || '';
+    this.cue('alarm');
     this.post('banner', 'Wave ' + this.wave, 11 * TILE, 5 * TILE);
+    if (w.note) this.post('note', w.note, 11 * TILE, 6.4 * TILE);
     return { ok: true };
   }
 
@@ -243,7 +302,11 @@ export class Game {
       size: def.size, color: def.color, name: def.name,
       x: pts[0].x, y: pts[0].y,
       pathLen: flying ? airLen : groundLen,
-      boss: !!def.boss
+      boss: !!def.boss,
+      mech: def.mech || null,
+      // a Shieldbearer starts with one energy bubble that eats a heavy hit
+      bubble: def.mech?.shieldBubble ? 1 : (type === 'shield' ? 1 : 0),
+      enraged: false
     });
     this.enemies.push(e);
   }
@@ -252,6 +315,8 @@ export class Game {
   tick(dt) {
     if (this.gameOver) return;
     this.time += dt;
+    if (this.stunT > 0) this.stunT = Math.max(0, this.stunT - dt);
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 26);
 
     if (this.waveState === 'prep') {
       this.countdown -= dt;
@@ -301,6 +366,8 @@ export class Game {
     this.interest = interest;
     this.waveState = 'prep';
     this.countdown = 16;
+    this.cue('chime');
+    this.combo.chain = 0;
     this.post('banner', 'Wave cleared  +' + reward + 'g  +' + interest + 'g interest', 11 * TILE, 6 * TILE);
     if (this.wave >= WAVES.length) {
       this.won = true;
@@ -334,6 +401,72 @@ export class Game {
           if (dist2(o, e) <= r2) {
             o.hp = Math.min(o.maxHp, o.hp + a.heal * dt);
             o.healPulse = 0.3;
+          }
+        }
+      }
+
+      const mech = e.mech;
+      if (mech) {
+        // EMP DISRUPTOR: a purple pulse that stuns every tower in range
+        if (mech.empEvery) {
+          e.empT = (e.empT ?? (mech.empEvery * 0.6)) - dt;
+          if (e.empT <= 0) {
+            e.empT = mech.empEvery;
+            e.empPulse = 0.45;
+            const r = mech.empRadius * TILE;
+            let hit = 0;
+            for (const t of this.towers) {
+              if (dist2(t, e) <= r * r) { t.stun = Math.max(t.stun || 0, mech.empStun); hit++; }
+            }
+            this.effects.push({ id: nextId(), kind: 'emp', x: e.x, y: e.y, r: mech.empRadius * TILE, life: 0.45, maxLife: 0.45 });
+            this.cue('alarm', { gain: 0.5 });
+            if (hit) this.post('float', 'EMP!', e.x, e.y - 18);
+          }
+        }
+        if (e.empPulse > 0) e.empPulse = Math.max(0, e.empPulse - dt);
+
+        // MEDIC DRONE: heals the pack until it dies
+        if (mech.tetherHeal) {
+          const r2 = (mech.tetherRadius * TILE) ** 2;
+          for (const o of this.enemies) {
+            if (o === e || o.hp >= o.maxHp) continue;
+            if (dist2(o, e) <= r2) {
+              o.hp = Math.min(o.maxHp, o.hp + o.maxHp * mech.tetherHeal * dt);
+              o.healPulse = 0.3;
+            }
+          }
+        }
+
+        // PHASE RUNNER: one blink forward the first time it drops under 50%
+        if (mech.blinkAt && !e.blinked && e.hp / e.maxHp < mech.blinkAt) {
+          e.blinked = true;
+          const jump = mech.blinkTiles * TILE;
+          const before = { x: e.x, y: e.y };
+          e.dist = Math.min(e.pathLen - 1, e.dist + jump);
+          const { ground, air } = this.paths;
+          const pos2 = pointAt(e.flying ? air : ground, e.dist);
+          this.effects.push({ id: nextId(), kind: 'blink', x: before.x, y: before.y, x2: pos2.x, y2: pos2.y, life: 0.35, maxLife: 0.35 });
+          this.particles.spawn('violet', pos2.x, pos2.y, { count: 14, speed: 190, life: 0.4, size: 11 });
+          e.x = pos2.x; e.y = pos2.y;
+          this.cue('rail', { gain: 0.35 });
+        }
+
+      }
+
+      // ENRAGE: every boss flips at half health, specialists or not
+      if (e.boss && !e.enraged && e.hp / e.maxHp < 0.5) {
+        e.enraged = true;
+        e.speed *= 1.35;
+        this.addShake(4);
+        this.cue('boom');
+        this.post('banner', '★ ENRAGE — ' + e.name, e.x, e.y - 26);
+        for (let i = 0; i < 3; i++) {
+          this.spawn('runner', 1);
+          const last = this.enemies[this.enemies.length - 1];
+          if (last) {
+            last.dist = Math.max(0, e.dist - 10 - i * 8);
+            const pos = pointAt(this.paths.ground, last.dist);
+            last.x = pos.x; last.y = pos.y;
           }
         }
       }
@@ -380,9 +513,13 @@ export class Game {
     const def = TOWERS[t.type];
     const lv = def.levels[t.level];
     const sup = this.supportBonus(t);
+    // each merge is +45% damage and +8% rate, stacking without a level cap
+    const ocDmg = 1 + (t.oc || 0) * 0.45;
+    const ocRate = 1 + (t.oc || 0) * 0.08;
     return {
-      dmg: lv.dmg * (1 + sup.dmg),
-      rate: lv.rate,
+      type: t.type,
+      dmg: lv.dmg * (1 + sup.dmg) * ocDmg,
+      rate: lv.rate * ocRate,
       range: (lv.range + sup.range) * TILE,
       splash: def.splash,
       chain: def.chain,
@@ -398,6 +535,7 @@ export class Game {
 
   updateTowers(dt) {
     for (const t of this.towers) {
+      if (t.stun > 0) continue;             // Disruptor EMP
       const st = this.towerStats(t);
       if (st.rate <= 0) continue;
       t.cd -= dt;
@@ -424,11 +562,14 @@ export class Game {
 
   fire(t, st, target) {
     const from = { x: t.px, y: t.py };
+    const pan = SfxPan(t.px, this.map.width);
     if (t.type === 'blast') {
-      this.projectiles.push(new BlastShell(from, { x: target.x, y: target.y }, st.dmg, st.splash * TILE));
+      this.projectiles.push(new BlastShell(from, { x: target.x, y: target.y }, st.dmg, st.splash * TILE, t.type));
+      this.cue('boom', { gain: 0.55, pan });
       return;
     }
     if (t.type === 'chain') {
+      this.cue('zap', { pan });
       const hits = [target];
       let cur = target;
       for (let i = 1; i < st.chain; i++) {
@@ -446,28 +587,32 @@ export class Game {
         this.projectiles.push(new SparkBeam(prev, { x: hits[i].x, y: hits[i].y }, '#c4a6ff'));
         this.particles.spawn('spark', hits[i].x, hits[i].y, { count: 5, speed: 110, life: 0.3, size: 8 });
         prev = { x: hits[i].x, y: hits[i].y };
-        this.damage(hits[i], st.dmg * (i === 0 ? 1 : 0.72), st, true);
+        this.damage(hits[i], st.dmg * (i === 0 ? 1 : 0.72), { ...st, type: 'chain' }, true);
       }
       return;
     }
     if (t.type === 'cryo') {
       this.projectiles.push(new CryoCrystal(from, target, st.dmg, st));
+      this.cue('freeze', { gain: 0.5, pan });
       return;
     }
     if (t.type === 'tox') {
       this.projectiles.push(new ToxGlob(from, target, st.dmg, st));
+      this.cue('hit', { pan });
       return;
     }
     if (t.type === 'rail') {
       this.projectiles.push(new RailBeam(from, { x: target.x, y: target.y }));
       this.particles.spawn('violet', target.x, target.y, { count: 12, speed: 170, life: 0.4, size: 12 });
       this.post('flash', null, target.x, target.y);
+      this.cue('rail', { pan });
       this.damage(target, st.dmg, st, false);
       return;
     }
     // spark
     this.projectiles.push(new SparkBeam(from, { x: target.x, y: target.y }, '#6fe3ff'));
     this.particles.spawn('spark', target.x, target.y, { count: 4, speed: 90, life: 0.25, size: 7 });
+    this.cue('zap', { pan, gain: 0.75 });
     this.damage(target, st.dmg, st, false);
   }
 
@@ -476,7 +621,7 @@ export class Game {
     const st = shot.st || { slow: 0.42, slowTime: 1.7 };
     for (const e of this.enemies) {
       if (dist2(e, shot) > (TILE * 0.85) ** 2) continue;
-      this.damage(e, shot.dmg, { air: true, ground: true }, true);
+      this.damage(e, shot.dmg, { air: true, ground: true, type: 'cryo' }, true);
       e.slowAmt = Math.max(e.slowAmt, st.slow || 0.42);
       e.slowT = st.slowTime || 1.7;
     }
@@ -485,14 +630,14 @@ export class Game {
   }
 
   onBlastImpact(shell) {
-    this.splashDamage(shell.tx, shell.ty, shell.splash, shell.dmg);
+    this.splashDamage(shell.tx, shell.ty, shell.splash, shell.dmg, 'blast');
     this.particles.spawn('ember', shell.tx, shell.ty, { count: 18, speed: 210, life: 0.6, size: 15, gravity: 140 });
     this.particles.spawn('smoke', shell.tx, shell.ty, { count: 10, speed: 80, life: 0.9, size: 26, lift: 20 });
     this.effects.push({ id: nextId(), kind: 'fire', x: shell.tx, y: shell.ty, life: 0.35, maxLife: 0.35 });
   }
 
   onToxImpact(glob) {
-    this.damage(glob.target, glob.dmg, { air: true, ground: true }, true);
+    this.damage(glob.target, glob.dmg, { air: true, ground: true, type: 'tox' }, true);
     if (glob.target && !glob.target.dead) {
       glob.target.poisonT = (glob.st && glob.st.dotTime) || 3;
       glob.target.poisonDps = Math.max(glob.target.poisonDps, (glob.st && glob.st.dot) || 10);
@@ -500,18 +645,81 @@ export class Game {
     this.particles.spawn('tox', glob.x, glob.y, { count: 10, speed: 110, life: 0.5, size: 10 });
   }
 
+  // One choke point for every hit, so resistances, bubbles and the SHATTER
+  // reaction can never be skipped by a new projectile type.
+  //   st.type  which tower caused it (drives SHATTER + Juggernaut resistance)
+  //   ignoreArmor  poison/true damage
   damage(e, amount, st, ignoreArmor) {
+    if (!e || e.dead) return;
+    const kind = st?.type || 'spark';
+
+    // SHIELDER bubble: the first heavy hit is absorbed outright
+    if (e.bubble > 0 && amount >= 25) {
+      e.bubble = 0;
+      e.bubbleBreak = 0.45;
+      this.effects.push({ id: nextId(), kind: 'bubble', x: e.x, y: e.y, r: e.size * 2.6, life: 0.4, maxLife: 0.4 });
+      this.particles.spawn('shard', e.x, e.y, { count: 12, speed: 200, life: 0.4, size: 9 });
+      this.cue('freeze', { gain: 0.5, pan: SfxPan(e.x, this.map.width) });
+      this.post('float', 'BLOCKED', e.x, e.y - e.size - 10);
+      return;
+    }
+
     let dmg = amount;
-    if (!ignoreArmor && !st?.pierceAll) {
+
+    // SHATTER: a chilled target hit by RAIL or BLAST takes 2.5x
+    const shatter = e.slowT > 0 && (kind === 'rail' || kind === 'blast');
+    if (shatter) {
+      dmg *= 2.5;
+      e.shatterFlash = 0.35;
+      this.combo.shatters++;
+      this.combo.chain++;
+      this.combo.best = Math.max(this.combo.best, this.combo.chain);
+      this.particles.spawn('shard', e.x, e.y, { count: 18, speed: 250, life: 0.6, size: 12, gravity: 200 });
+      this.effects.push({ id: nextId(), kind: 'shatter', x: e.x, y: e.y, life: 0.4, maxLife: 0.4 });
+      this.cue('shatter', { pan: SfxPan(e.x, this.map.width) });
+      this.post('shatterNum', 'SHATTER 2.5x!', e.x, e.y - e.size - 8);
+      if (this.combo.chain > 0 && this.combo.chain % 5 === 0) this.cue('chime');
+    } else if (!ignoreArmor && !st?.pierceAll) {
       const pen = this.charm('whetstone').armorPen || 0;
       dmg = Math.max(1, amount - Math.max(0, e.armor - pen));
     }
+
+    // ARMOURED JUGGERNAUT: shrugs off rapid fire unless chilled or railed
+    if (e.type === 'brute' && !shatter && kind !== 'rail' && kind !== 'cryo' && e.slowT <= 0) {
+      dmg *= 1 - RAPID_FIRE_RESIST;
+    }
+
+    dmg = Math.max(0.5, dmg);
     e.hp -= dmg;
     e.hitFlash = 0.12;
+    this.showDamage(e, dmg, { kind, shatter, crit: !!st?.crit });
+
     if (e.hp <= 0) {
       const i = this.enemies.indexOf(e);
       if (i >= 0) this.killEnemy(i, false);
     }
+  }
+
+  // floating damage numbers: merged when hits land on the same enemy quickly
+  showDamage(e, dmg, { kind = 'spark', shatter = false, crit = false } = {}) {
+    const amount = Math.round(dmg);
+    if (amount < 1) return;
+    const last = this.effects.filter(f => f.kind === 'dmg' && f.src === e.id).pop();
+    if (last && last.life > last.maxLife - 0.18) {
+      last.value += amount;
+      last.text = '-' + last.value;
+      last.life = last.maxLife;             // keep the newest hit on screen
+      if (shatter) last.shatter = true;
+      return;
+    }
+    const color = shatter ? '#9fe4ff' : kind === 'rail' ? '#ff9ad5' : kind === 'blast' ? '#ffb066'
+      : kind === 'cryo' ? '#bfeaff' : kind === 'tox' ? '#a3e635' : '#e8f6ff';
+    const spread = (Math.random() - 0.5) * 16;
+    this.effects.push({
+      id: nextId(), kind: 'dmg', src: e.id, value: amount,
+      text: '-' + amount, x: e.x + spread, y: e.y - e.size - 4,
+      life: 0.7, maxLife: 0.7, color, shatter, crit
+    });
   }
 
   killEnemy(index, fromDot) {
@@ -522,6 +730,14 @@ export class Game {
     this.gold += bounty;
     this.goldEarned += bounty;
     this.kills++;
+    this.combo.lastKill = this.time;
+    if (e.boss) {
+      this.addShake(7);
+      this.cue('boom');
+      this.cue('chime');
+    } else {
+      this.cue('hit', { gain: 0.4, pan: SfxPan(e.x, this.map.width) });
+    }
     this.post('float', '+' + bounty, e.x, e.y - 10);
     this.effects.push({ id: nextId(), kind: 'burst', x: e.x, y: e.y, life: 0.35, maxLife: 0.35, color: e.color, size: e.size });
     this.particles.spawn(e.type === 'splitter' ? 'ember' : 'spark', e.x, e.y,
@@ -554,13 +770,13 @@ export class Game {
     }
   }
 
-  splashDamage(x, y, radius, dmg) {
+  splashDamage(x, y, radius, dmg, kind = 'blast') {
     const r2 = radius * radius;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.flying) continue;
       if (dist2(e, { x, y }) <= r2) {
-        this.damage(e, dmg, { pierceAll: false }, false);
+        this.damage(e, dmg, { pierceAll: false, type: kind }, false);
       }
     }
   }

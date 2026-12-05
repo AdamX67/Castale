@@ -143,12 +143,27 @@ Cheats live on the sim (`game.godMode`, `game.infiniteGold`) and every spend fun
 | **Spark** | 30 | fast single-target arcs, hits air |
 | **Cryo** | 50 | chills whole pushes — the backbone of a holding line |
 | **Tox** | 70 | poison that **ignores armour** |
-| **Blast** | 80 | splash shells, ground only |
+| **Blast** | 60 | splash shells, ground only |
 | **Buff** | 90 | no attack — boosts damage & range of towers in its field |
 | **Chain** | 100 | lightning that hops across 4 targets |
-| **Rail** | 120 | long range, pierces all armour, slow |
+| **Rail** | 90 | long range, pierces all armour, slow |
 
-Damage math is transparent: armour subtracts flat from most hits, so arrows bounce off Brutes and Shieldbearers while poison, mortars and ballistas don't care. Eight enemy types (runners, flyers, menders that heal their allies, splitters, bosses) arrive across 25 hand-tuned waves, then an endless scaled mode.
+Damage math is transparent: armour subtracts flat from most hits, so arrows bounce off Brutes and Shieldbearers while poison, mortars and ballistas don't care. Arrive across 25 hand-tuned waves, then an endless scaled mode.
+
+**Combat reactions**
+
+- **SHATTER** — hit a *chilled* (Cryo) enemy with **Rail** or **Blast** and it takes **2.5×** damage with an ice-shard burst. Chaining shatters shows in the `SHATTER ×n` HUD chip.
+- **Juggernauts** (Brutes) shrug off 60% of rapid fire unless they are chilled or hit by Rail.
+- **Shieldbearers** start under an energy bubble that eats the first heavy hit (25+ damage).
+- **Splitters** burst into two fast mini-spheres.
+- **Disruptor** (wave 6+) pulses every 5s and stuns towers within 1.5 tiles for 2.5s.
+- **Medic Drone** (wave 7+) tethers a green heal beam, restoring 3% HP/sec to nearby enemies until it dies.
+- **Phase Runner** (wave 10+) blinks 2 tiles forward the first time it drops below half health.
+- **Bosses** enrage below 50% HP: red aura, +35% speed and three extra scouts.
+
+**Merging.** Select a tower with an identical, same-level tower beside it and press <kbd>M</kbd> (or the MERGE button) to fuse them into an **OVERCHARGED** tier: +45% damage and +8% rate per merge, stacked without a level cap. The merged tower keeps the gold spent on both, so selling stays fair.
+
+**Juice.** Floating damage numbers that merge on rapid hits, screen shake on boss kills, and synthesised Web Audio effects (zap, freeze, boom, railgun crack, shatter, combo chime, wave alarm) positioned left-to-right across the board. No audio files — every sound is generated at runtime; mute with the 🔊 HUD button.
 
 Economy decisions matter: finishing a wave pays out, banked gold earns **interest**, and calling a wave early pays an **early-call bonus**. Build wide or upgrade tall — both are viable.
 
@@ -163,9 +178,10 @@ Economy decisions matter: finishing a wave pays out, banked gold earns **interes
 | `1`–`7` | select tower |
 | `Space` | launch wave |
 | `U` / `X` | upgrade / sell selected tower |
+| `M` | merge with an identical neighbour |
 | `F` | toggle ×2 speed |
 | `P` | pause |
-| `M` | mute |
+| `0` or `Shift+M` | mute |
 | `B` | open shop sheet |
 | `Enter` | chat |
 | `Esc` | cancel |

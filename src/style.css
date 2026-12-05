@@ -995,3 +995,27 @@ p { line-height: 1.55; }
   .diffCard { padding: 8px 6px; }
   .diffCard small { font-size: 9px; }
 }
+
+/* ---- combat juice: combos, merges, overcharge ---------------------------- */
+.comboChip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 999px;
+  font: 600 10px/1.4 var(--mono, ui-monospace, monospace);
+  letter-spacing: .06em;
+  color: #c9f4ff;
+  background: linear-gradient(180deg, rgba(60,160,210,.30), rgba(30,80,140,.18));
+  border: 1px solid rgba(159,228,255,.42);
+  box-shadow: 0 0 12px rgba(94,233,255,.20), inset 0 0 8px rgba(94,233,255,.10);
+  animation: comboPulse 1.4s ease-in-out infinite;
+}
+@keyframes comboPulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(94,233,255,.18), inset 0 0 6px rgba(94,233,255,.08); }
+  50% { box-shadow: 0 0 18px rgba(94,233,255,.42), inset 0 0 12px rgba(94,233,255,.18); }
+}
+.ocTag { color: #ffd67a; font-weight: 700; letter-spacing: .04em; }
+.buff.mergeHint { color: #ffe9a8; border-color: rgba(255,214,122,.45); }
+.btn.merge {
+  background: linear-gradient(180deg, rgba(255,214,122,.22), rgba(160,110,20,.18));
+  border-color: rgba(255,214,122,.55); color: #ffe9a8;
+}
+.btn.merge:hover { background: linear-gradient(180deg, rgba(255,214,122,.34), rgba(160,110,20,.28)); }

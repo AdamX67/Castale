@@ -29,6 +29,9 @@ export function ctx2d(c) {
 }
 
 export const PAL = {
+  emp: '#c084fc',
+  medic: '#4ade80',
+  phase: '#a5b4fc',
   spark: '#6fe3ff',
   cryo: '#9fe4ff',
   blast: '#ffa04d',
@@ -560,6 +563,89 @@ function buildEnemyFrame(type, frame) {
       x.arc(Math.cos(a) * rr * 1.35, Math.sin(a) * rr * 1.35, 1.8, 0, Math.PI * 2);
       glowFill(x, '#ffd0d8', 8);
     }
+  } else if (type === 'disruptor') {
+    // EMP: a squat emitter with an arcing purple coil
+    const accent = PAL.emp;
+    x.rotate(p * Math.PI * 2 * 0.25);
+    poly(x, ngon(x, R * 0.95, 8, Math.PI / 8));
+    const hull = x.createLinearGradient(-R, -R, R, R);
+    hull.addColorStop(0, '#2a1240');
+    hull.addColorStop(1, '#120a20');
+    x.fillStyle = hull;
+    x.fill();
+    glowStroke(x, accent, 1.6, 12);
+    // coil rings
+    for (let i = 1; i <= 2; i++) {
+      x.beginPath();
+      x.arc(0, 0, R * 0.28 * i, 0, Math.PI * 2);
+      x.strokeStyle = hexA(accent, 0.7 - i * 0.15);
+      x.lineWidth = 1.2;
+      x.stroke();
+    }
+    // arc spikes
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + p * 2;
+      const len = R * (0.55 + 0.35 * Math.abs(Math.sin(p * Math.PI * 2 + i)));
+      x.beginPath();
+      x.moveTo(Math.cos(a) * R * 0.42, Math.sin(a) * R * 0.42);
+      x.lineTo(Math.cos(a + 0.12) * len, Math.sin(a + 0.12) * len);
+      x.strokeStyle = 'rgba(216,180,254,0.85)';
+      x.lineWidth = 1.3;
+      x.stroke();
+    }
+    x.beginPath();
+    x.arc(0, 0, R * 0.16 * (0.85 + wave * 0.3), 0, Math.PI * 2);
+    glowFill(x, '#f5e8ff', 18);
+  } else if (type === 'medic') {
+    // a hovering drone with rotor blades and a green cross
+    const accent = PAL.medic;
+    const lift = -wave * 1.2;
+    x.translate(0, lift);
+    // rotors
+    for (const sx of [-1, 1]) {
+      x.beginPath();
+      x.ellipse(sx * R * 0.85, -R * 0.42, R * 0.5, R * 0.1, p * Math.PI * 2 * sx, 0, Math.PI * 2);
+      x.strokeStyle = hexA(accent, 0.5);
+      x.lineWidth = 1.2;
+      x.stroke();
+    }
+    // body
+    poly(x, [[-R * 0.8, -R * 0.18], [R * 0.8, -R * 0.18], [R * 0.55, R * 0.5], [-R * 0.55, R * 0.5]]);
+    const hull = x.createLinearGradient(0, -R, 0, R);
+    hull.addColorStop(0, '#0b2a1a');
+    hull.addColorStop(1, '#07160f');
+    x.fillStyle = hull;
+    x.fill();
+    glowStroke(x, accent, 1.5, 12);
+    // cross
+    x.fillStyle = hexA(accent, 0.95);
+    x.fillRect(-R * 0.09, -R * 0.34, R * 0.18, R * 0.5);
+    x.fillRect(-R * 0.28, -R * 0.12, R * 0.56, R * 0.18);
+    // underglow
+    x.beginPath();
+    x.ellipse(0, R * 0.62, R * 0.5, R * 0.12, 0, 0, Math.PI * 2);
+    glowFill(x, hexA(accent, 0.5), 14);
+  } else if (type === 'phantom') {
+    // PHASE RUNNER: a thin arrow that trails into static
+    const accent = PAL.phase;
+    const fade = 0.55 + 0.45 * wave;
+    for (let i = 3; i >= 1; i--) {
+      x.globalAlpha = 0.14 * i * fade;
+      poly(x, [[R * 0.9 - i * R * 0.36, 0], [-R * 0.3 - i * R * 0.36, -R * 0.45], [-R * 0.05 - i * R * 0.36, 0], [-R * 0.3 - i * R * 0.36, R * 0.45]]);
+      x.fillStyle = hexA(accent, 0.5);
+      x.fill();
+    }
+    x.globalAlpha = 1;
+    poly(x, [[R * 1.15, 0], [-R * 0.75, -R * 0.78], [-R * 0.35, 0], [-R * 0.75, R * 0.78]]);
+    const hull = x.createLinearGradient(-R, 0, R, 0);
+    hull.addColorStop(0, '#1a1f45');
+    hull.addColorStop(1, '#a5b4fc');
+    x.fillStyle = hull;
+    x.fill();
+    glowStroke(x, accent, 1.5, 12);
+    x.beginPath();
+    x.arc(R * 0.15, 0, R * 0.17 * (0.8 + wave * 0.2), 0, Math.PI * 2);
+    glowFill(x, '#eef2ff', 14);
   }
   return c;
 }
