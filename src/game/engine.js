@@ -53,6 +53,10 @@ const T = TILE * TILE;
 export class Game {
   constructor(opts = {}) {
     this.mode = opts.mode === 'versus' ? 'versus' : mode_(opts.mode);
+    // admin cheats: godMode makes the keep invulnerable, infiniteGold means
+    // nothing is ever charged (sums stay normal so leaderboards stay honest)
+    this.godMode = !!opts.godMode;
+    this.infiniteGold = !!opts.infiniteGold;
     this.gold = this.mode === 'coop' ? START_GOLD_COOP : START_GOLD_VERSUS;
     this.lives = START_LIVES;
     this.wave = 0;
@@ -85,7 +89,13 @@ export class Game {
   }
 
   // ---- economy / building -------------------------------------------------
-  canAfford(n) { return this.gold >= n; }
+  canAfford(n) { return this.infiniteGold || this.gold >= n; }
+
+  // single choke point for spending so a cheat flag can't be bypassed
+  charge(n) {
+    if (!this.infiniteGold) this.gold -= n;
+    return true;
+  }
 
   build(x, y, type) {
     type = TOWER_ALIASES[type] || type;
@@ -93,8 +103,8 @@ export class Game {
     if (!def) return { ok: false, msg: 'Unknown tower' };
     if (!isBuildable(x, y)) return { ok: false, msg: 'Cannot build there' };
     if (this.towers.some(t => t.x === x && t.y === y)) return { ok: false, msg: 'Tile occupied' };
-    if (this.gold < def.cost) return { ok: false, msg: 'Not enough gold' };
-    this.gold -= def.cost;
+    if (!this.canAfford(def.cost)) return { ok: false, msg: 'Not enough gold' };
+    this.charge(def.cost);
     const c = tileCenter(x, y);
     this.towers.push(new Tower({ id: nextId(), x, y, type, level: 0 }));
     this.post('ring', null, c.x, c.y);
@@ -107,8 +117,8 @@ export class Game {
     if (!t) return { ok: false, msg: 'No tower' };
     if (t.level >= 2) return { ok: false, msg: 'Max level' };
     const cost = Math.round(UPGRADE_COST[t.type] * (t.level === 0 ? 1 : 1.7));
-    if (this.gold < cost) return { ok: false, msg: 'Not enough gold' };
-    this.gold -= cost;
+    if (!this.canAfford(cost)) return { ok: false, msg: 'Not enough gold' };
+    this.charge(cost);
     t.spent += cost;
     t.level++;
     this.post('ring', null, t.px, t.py);
@@ -291,14 +301,16 @@ export class Game {
 
       if (e.dist >= e.pathLen) {
         const lives = ENEMIES[e.type].lives || 1;
-        this.lives -= lives;
         this.leaks++;
         this.enemies.splice(i, 1);
         this.post('ring', null, e.x, e.y);
-        if (this.lives <= 0) {
-          this.lives = 0;
-          this.gameOver = true;
-          this.gameOverReason = 'The keep has fallen.';
+        if (!this.godMode) {
+          this.lives -= lives;
+          if (this.lives <= 0) {
+            this.lives = 0;
+            this.gameOver = true;
+            this.gameOverReason = 'The keep has fallen.';
+          }
         }
       }
     }
@@ -508,8 +520,8 @@ export class Game {
   sendRaid(kind) {
     const spec = RAID_SENDERS[kind];
     if (!spec) return { ok: false, msg: 'Unknown raid' };
-    if (this.gold < spec.cost) return { ok: false, msg: 'Not enough gold' };
-    this.gold -= spec.cost;
+    if (!this.canAfford(spec.cost)) return { ok: false, msg: 'Not enough gold' };
+    this.charge(spec.cost);
     return { ok: true, kind };
   }
 

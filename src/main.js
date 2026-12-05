@@ -1,7 +1,7 @@
 import './style.css';
 import { Game, posAlongPath } from './game/engine.js';
 import { Renderer } from './game/render.js';
-import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, isBuildable } from './config.js';
+import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
 import { wireAdmin } from './admin.js';
@@ -38,7 +38,9 @@ const state = {
   bestWave: Number(localStorage.getItem('castale.bestWave') || 0),
   roomPublic: true,
   authMode: 'signin',
-  roomIsPublic: true
+  roomIsPublic: true,
+  isAdmin: false,
+  cheats: { infiniteGold: false, godMode: false }
 };
 
 // ================================================================== landing
@@ -55,6 +57,12 @@ function boot() {
 
   wireAccount();
   wireAdmin();
+  wireCheats();
+  // the admin gate resolves asynchronously once the session loads
+  document.addEventListener('castale:admin', e => {
+    state.isAdmin = !!e.detail;
+    applyCheats();
+  });
 
   $('btnSolo').onclick = () => startSolo();
   $('btnCreate').onclick = () => createRoom();
@@ -108,6 +116,42 @@ async function reportWave(wave) {
       renderShop();
     }
   } catch { /* offline tolerated */ }
+}
+
+// ================================================================ cheats
+function applyCheats() {
+  const g = state.game;
+  if (g) {
+    g.godMode = !!state.cheats.godMode;
+    g.infiniteGold = !!state.cheats.infiniteGold;
+    if (g.godMode) g.lives = Math.max(g.lives, START_LIVES);
+  }
+  const bar = $('adminCheats');
+  if (bar) {
+    bar.classList.toggle('hidden', !state.isAdmin || !state.game);
+    $('cheatGold').classList.toggle('on', !!state.cheats.infiniteGold);
+    $('cheatGod').classList.toggle('on', !!state.cheats.godMode);
+    // repaint the readout immediately either way, so toggling off restores the number
+    $('hudGold').textContent = state.cheats.infiniteGold ? '∞' : Math.floor(g.gold);
+  }
+  renderShop();
+}
+
+function wireCheats() {
+  const toggle = key => {
+    state.cheats[key] = !state.cheats[key];
+    toast(`${key === 'infiniteGold' ? 'Unlimited gold' : 'God mode'} ${state.cheats[key] ? 'ON' : 'OFF'}`);
+    applyCheats();
+  };
+  $('cheatGold').onclick = () => toggle('infiniteGold');
+  $('cheatGod').onclick = () => toggle('godMode');
+  $('cheatWave').onclick = () => {
+    const g = state.game;
+    if (!g) return;
+    g.countdown = 0;
+    toast('Skipped to next wave');
+  };
+  applyCheats();
 }
 
 // ================================================================ accounts
@@ -427,7 +471,8 @@ function wireNet() {
 
 // ============================================================== game screen
 function beginGame() {
-  state.game = new Game({ mode: state.mode });
+  state.game = new Game({ mode: state.mode, ...state.cheats });
+  applyCheats();
   if (state.mode === 'versus') state.game.role = state.owner === state.name ? 'host' : 'guest';
   if (state.oppRef) state.game.rival = state.oppRef;
   state.selected = null;
@@ -640,7 +685,7 @@ function renderHud(force, dt = 0) {
 
   $('hudWave').textContent = g.wave;
   if (g.wave > 0) reportWave(g.wave);
-  $('hudGold').textContent = Math.floor(g.gold);
+  $('hudGold').textContent = state.cheats.infiniteGold ? '∞' : Math.floor(g.gold);
   $('hudLives').textContent = g.lives;
   $('lifeFill').style.width = Math.max(0, Math.min(100, (g.lives / 20) * 100)) + '%';
   $('hudScore').textContent = state.score.toLocaleString();

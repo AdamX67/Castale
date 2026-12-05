@@ -40,6 +40,16 @@ Signing in as an allow-listed email (currently **adamle11046@gmail.com**) reveal
 - Admins can't delete their own profile, and every rendered value is HTML-escaped.
 - Add another admin with `select castale_admin_add_admin('someone@example.com');` while signed in as an existing admin.
 
+#### Admin cheats
+
+While signed in as an admin, an `ADMIN` bar appears above the board with three toggles:
+
+- **∞ GOLD** — builds, upgrades and raids are never charged. Gold *earned* is still tracked normally, so a run doesn't inflate the treasury; the HUD shows `∞`.
+- **GOD MODE** — leaked enemies are destroyed at the gate but cost no lives, so the keep can't fall. Lives stay where they are.
+- **SKIP WAVE** — drops the prep countdown to zero.
+
+Cheats live on the sim (`game.godMode`, `game.infiniteGold`) and every spend funnels through `Game.charge()`, so there is no path around the flag. They're per-run: turn them off and the next game starts clean.
+
 ## What's in the box
 
 **Strategy first.** Seven towers, each with three upgrade levels and a distinct job:
