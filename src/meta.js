@@ -218,7 +218,7 @@ class Meta {
 
   // -- runs ---------------------------------------------------------------
   // Returns { ok, gemsAwarded, badges } or { ok:false, error }.
-  async submitRun({ difficulty, wave, score, kills, shatters, durationSec }) {
+  async submitRun({ difficulty, wave, score, kills, shatters, durationSec, mode = 'solo' }) {
     const bad = validateRun({ wave, score, kills, durationSec });
     if (bad) return { ok: false, error: bad };
 
@@ -231,17 +231,21 @@ class Meta {
           p_nickname: nick, p_difficulty: difficulty, p_wave: wave,
           p_score: score, p_kills: kills, p_shatters: shatters || 0,
           p_duration: Math.round(durationSec), p_hash: await runHash(nick, wave, score, kills),
-          p_skin: this.state.skin, p_badge: this.state.equipped
+          p_skin: this.state.skin, p_badge: this.state.equipped,
+          p_mode: ['solo', 'coop', 'versus'].includes(mode) ? mode : 'solo'
         });
         if (error) throw error;
-        if (!data?.ok) return { ok: false, error: data?.error || 'Run rejected' };
+        if (!data?.ok) return { ok: false, duplicate: !!data?.duplicate, error: data?.error || 'Run rejected' };
         this._set({
           gems: this.state.gems + (data.gems_awarded ?? gems),
           badges: data.badges || this.state.badges,
           bestWave: Math.max(this.state.bestWave, wave),
           runs: this.state.runs + 1
         });
-        return { ok: true, gemsAwarded: data.gems_awarded ?? gems, badges: data.badges };
+        return {
+          ok: true, gemsAwarded: data.gems_awarded ?? gems, badges: data.badges,
+          newBest: !!data.new_best, mode: data.mode || mode
+        };
       } catch { /* offline: bank it locally */ }
     }
 
@@ -263,7 +267,8 @@ class Meta {
   async leaderboard(difficulty = 'all', limit = 20) {
     try {
       let q = supabase.from('castale_scores')
-        .select('player_name,difficulty,wave_reached,score,total_kills,shatters,skin,badge,verified,created_at')
+        .select('player_name,mode,difficulty,wave_reached,score,total_kills,shatters,skin,badge,verified,created_at')
+        .eq('verified', true)
         .order('score', { ascending: false }).limit(limit);
       if (difficulty && difficulty !== 'all') q = q.eq('difficulty', difficulty);
       const { data, error } = await q;
@@ -274,7 +279,7 @@ class Meta {
       const local = this.state.runs ? [{
         player_name: this.state.nickname || 'you', difficulty: 'medium',
         wave_reached: this.state.bestWave, score: this.state.bestWave * 1200,
-        total_kills: this.state.bestWave * 12, skatters: 0, skin: this.state.skin,
+        total_kills: this.state.bestWave * 12, shatters: 0, skin: this.state.skin,
         badge: this.state.equipped, verified: false, local: true
       }] : [];
       return { ok: true, rows: local, online: false };

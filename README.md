@@ -234,6 +234,24 @@ Sign in from the lobby chip with a **nickname + 4-digit PIN** — the same nickn
 
 ## Leaderboard & anti-cheat
 
+Every result leaves the game through a server-side function; the browser has no write access to `castale_scores` at all.
+
+| Path | Function | Rows | Pays gems |
+| --- | --- | --- | --- |
+| Verified run (solo, co-op, versus) | `castale_submit_run` | `verified = true` | yes |
+| Practice / guest / unfinished line | `castale_report_run` | `verified = false` | no |
+| Admin correction | `castale_admin_*` | `verified = true` | no |
+
+**`castale_submit_run`** takes the mode (`solo`, `coop`, `versus`) alongside the run and, before it writes anything:
+
+- recomputes the SHA-256 of `nick|wave|score|kills|NEON_TD_SALT_2026` and rejects a mismatch, so a client that lies about its stats is caught without trusting the client;
+- re-checks the stat ceiling server-side (`score ≤ wave × 12000`, `kills ≥ wave × 3`, `duration ≥ wave × 6`);
+- refuses a **replay** — the same wave/score/kills inside 20 minutes returns `{ ok: false, duplicate: true }` instead of minting the gems again;
+- caps a player at 120 verified runs a day;
+- counts `new_best` from the stored best wave, not from the run counter.
+
+The lobby board and the podium both read **verified rows only**, ordered by score, so an unranked practice line can never out-rank a real run. Direct inserts are gone: `castale_scores` exposes a `SELECT` policy for `anon`/`authenticated` and nothing else, which is what makes the hash check meaningful rather than decorative.
+
 The board shows a **gold/silver/bronze podium**, filter tabs (ALL RUNS / EASY / MEDIUM / HARD / NIGHTMARE) and ranks 4-20 with your own row highlighted. A **NEXT RIVAL** pill tracks the player directly above you, and passing them throws a banner.
 
 Scores are not taken on trust. The live numbers — `score`, `gold`, `wavesCleared`, `totalKills`, `shatters` and `runStartTime` — live inside a closed module scope in `src/anticheat.js` (never on `window`), and a run is only posted if:
