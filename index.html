@@ -63,7 +63,7 @@
         </div>
 
         <div class="heroStats">
-          <div class="hStat"><span>BEST WAVE</span><b id="heroBest">0</b></div>
+          <div class="hStat"><span>BEST WAVE</span><b id="heroBest">0</b><i id="heroBestDiff" class="hStatTag">MEDIUM</i></div>
           <div class="hStat"><span>WAVES</span><b id="heroWaves">25</b></div>
           <div class="hStat"><span>TOWERS</span><b id="heroTowers">7</b></div>
           <div class="hStat"><span>LIVE ROOMS</span><b id="heroRooms">0</b></div>
@@ -80,6 +80,14 @@
 
         <label class="lbl">Callsign</label>
         <input id="nameInput" class="input" maxlength="16" placeholder="AdamX0228" autocomplete="off" />
+
+        <label class="lbl">Difficulty</label>
+        <div class="diffPick" id="diffPick">
+          <label class="diffOpt"><input type="radio" name="difficulty" value="easy" /><span class="diffCard"><b>EASY</b><small>30 lives · slow waves</small></span></label>
+          <label class="diffOpt"><input type="radio" name="difficulty" value="medium" checked /><span class="diffCard"><b>MEDIUM</b><small>20 lives · balanced</small></span></label>
+          <label class="diffOpt"><input type="radio" name="difficulty" value="hard" /><span class="diffCard"><b>HARD</b><small>12 lives · armoured</small></span></label>
+          <label class="diffOpt"><input type="radio" name="difficulty" value="nightmare" /><span class="diffCard"><b>NIGHTMARE</b><small>5 lives · no mistakes</small></span></label>
+        </div>
 
         <label class="lbl">Mode</label>
         <div class="modePick">
@@ -207,6 +215,7 @@
       <div class="tbLeft">
         <span class="tbLabel">WAVE</span>
         <span id="hudWave" class="tbWave">1</span>
+        <span id="hudDiff" class="diffChip hudDiff">MEDIUM</span>
         <span id="hudState" class="pill">PREP</span>
       </div>
 

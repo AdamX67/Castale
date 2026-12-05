@@ -2,7 +2,7 @@ import {
   TILE, MAP, MAPS, COLS, ROWS, PATH, AIR_PATH, PATH_TILES, isBuildable,
   TOWERS, UPGRADE_COST, ENEMIES, WAVES, RAID_SENDERS,
   START_GOLD_COOP, START_GOLD_VERSUS, START_LIVES, TOWER_ALIASES,
-  CHARMS, charmPrice
+  CHARMS, charmPrice, DIFFICULTIES
 } from '../config.js';
 import {
   Tower, Enemy, Particles, SparkBeam, RailBeam, CryoCrystal, BlastShell, ToxGlob
@@ -69,11 +69,14 @@ export class Game {
     // nothing is ever charged (sums stay normal so leaderboards stay honest)
     this.godMode = !!opts.godMode;
     this.infiniteGold = !!opts.infiniteGold;
+    this.difficulty = DIFFICULTIES[opts.difficulty] || DIFFICULTIES.medium;
+    this.diff = this.difficulty;             // shorthand used by the formulas
     this.map = MAPS[opts.map] || MAP.current;
     MAP.current = this.map;   // renderer + build checks read through this
     this.paths = pathsFor(this.map);
-    this.gold = this.mode === 'coop' ? START_GOLD_COOP : START_GOLD_VERSUS;
-    this.lives = START_LIVES;
+    this.gold = Math.round((this.mode === 'coop' ? START_GOLD_COOP : START_GOLD_VERSUS) * this.diff.gold);
+    this.startLives = this.diff.lives;
+    this.lives = this.diff.lives;
     this.wave = 0;
     this.waveState = 'prep';
     this.countdown = 14;
@@ -189,7 +192,7 @@ export class Game {
     if (this.gameOver || this.waveState === 'running') return { ok: false };
     if (manual && this.waveState === 'prep') {
       // early call bonus: extra gold for the unused prep time
-      const bonus = Math.floor(this.countdown * 2.2);
+      const bonus = Math.floor(this.countdown * (this.diff.earlyBonus || 2.2));
       if (bonus > 0) {
         this.gold += bonus;
         this.goldEarned += bonus;
@@ -230,13 +233,13 @@ export class Game {
     const { ground, air, groundLen, airLen } = this.paths;
     const pts = flying ? air : ground;
     const scale = this.waveHpScale || 1;
-    const hp = Math.round(def.hp * (this.wave > 1 ? 1 + (this.wave - 1) * 0.066 : 1) * scale);
+    const hp = Math.round(def.hp * (this.wave > 1 ? 1 + (this.wave - 1) * 0.066 : 1) * scale * this.diff.hp);
     const e = new Enemy({
       id: nextId(), type, flying,
       dist: 0, hp, maxHp: hp,
-      speed: def.speed * TILE * 0.62 * (1 + Math.min(0.14, this.wave * 0.004)),
+      speed: def.speed * TILE * 0.62 * (1 + Math.min(0.14, this.wave * 0.004)) * this.diff.speed,
       armor: def.armor, baseArmor: def.armor,
-      baseSpeed: def.speed * TILE * 0.62,
+      baseSpeed: def.speed * TILE * 0.62 * this.diff.speed,
       size: def.size, color: def.color, name: def.name,
       x: pts[0].x, y: pts[0].y,
       pathLen: flying ? airLen : groundLen,
@@ -286,7 +289,7 @@ export class Game {
 
   endWave() {
     const w = WAVES[Math.min(this.wave - 1, WAVES.length - 1)];
-    const reward = Math.round((w.reward || 30) * (this.wave > WAVES.length ? 1.3 : 1) * 1.35);
+    const reward = Math.round((w.reward || 30) * (this.wave > WAVES.length ? 1.3 : 1) * 1.35 * this.diff.waveReward);
     this.gold += reward;
     this.goldEarned += reward;
     // interest: 5% of bank, cap 40 — rewards saving
@@ -515,7 +518,7 @@ export class Game {
     const e = this.enemies[index];
     if (!e) return;
     const def = ENEMIES[e.type];
-    const bounty = Math.round(def.gold * 1.25 * (1 + (this.charm('lodestone').bounty || 0)));
+    const bounty = Math.round(def.gold * 1.25 * (1 + (this.charm('lodestone').bounty || 0)) * this.diff.bounty);
     this.gold += bounty;
     this.goldEarned += bounty;
     this.kills++;
@@ -581,7 +584,8 @@ export class Game {
   // A serialisable picture of the run, complete enough to resume mid-wave.
   serialize() {
     return {
-      v: 1, mode: this.mode, map: this.map.key, startedAt: this.startedAt || Date.now(),
+      v: 1, mode: this.mode, map: this.map.key, difficulty: this.diff.key,
+      startedAt: this.startedAt || Date.now(),
       gold: this.gold, goldEarned: this.goldEarned, lives: this.lives,
       wave: this.wave, waveState: this.waveState, countdown: this.countdown,
       kills: this.kills, leaks: this.leaks, time: this.time,
@@ -591,7 +595,7 @@ export class Game {
   }
 
   static fromSave(data) {
-    const g = new Game({ mode: data.mode, map: data.map || MAP.current.key });
+    const g = new Game({ mode: data.mode, map: data.map || MAP.current.key, difficulty: data.difficulty });
     g.gold = data.gold; g.goldEarned = data.goldEarned ?? 0; g.lives = data.lives;
     g.wave = data.wave ?? 0; g.waveState = data.waveState === 'running' ? 'prep' : (data.waveState || 'prep');
     g.countdown = data.waveState === 'running' ? 16 : (data.countdown ?? 16);
