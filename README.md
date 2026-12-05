@@ -190,6 +190,20 @@ Economy decisions matter: finishing a wave pays out, banked gold earns **interes
 
 **Chat** sits in a slide-out drawer: press <kbd>Enter</kbd> in game, with quick-chat chips for the usual coordination. Messages persist per room.
 
+## Maps & the map editor
+
+Three presets ship with the game:
+
+| Map | Grid | Character |
+| --- | --- | --- |
+| **The Long Road** | 30 × 16 | the original wide board |
+| **The Spiral Keep** | 16 × 24 | portrait board for phones |
+| **Serpent Circuit** | 26 × 18 | double switchback — one tower covers two lanes |
+
+**MAP EDITOR** (lobby → Map picker) lets you click tiles to draw a lane on a 20×16, 26×18, 16×24 or 30×16 grid. Clicking off-axis is split into two straight runs automatically, so you can never author a diagonal; undo, clear and a live tile/validity readout sit under the canvas. **TEST RUN** drops you straight onto your own map. **PUBLISH** wraps the path as jsonb and posts it to `castale_maps` — validation runs client-side (`validateMapDef`) *and* the server rejects anything with fewer than 2 points, more than 64, or a bad name. Publishing earns the **Map Architect** badge.
+
+Other players' maps appear under the editor's **COMMUNITY MAPS** list and play immediately; **MAPS** in the admin panel lists them with a delete action.
+
 ## Accounts, gems & cosmetics
 
 Sign in from the lobby chip with a **nickname + 4-digit PIN** — the same nickname with a different PIN is refused. PINs are SHA-256 hashed (`sha256(nickname:pin)`) and only ever compared inside the `castale_account_auth` function, so the hash never reaches the browser. No account is needed to play: **PLAY AS GUEST** keeps everything in `localStorage` and syncs nothing.

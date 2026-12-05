@@ -58,8 +58,81 @@ export const MAPS = {
     // every segment must be axis-aligned (lineTiles only handles those)
     path: [[5, -1], [5, 4], [11, 4], [11, 9], [3, 9], [3, 15], [10, 15], [10, 20], [8, 20], [8, 23]],
     air: [[5, -1], [5, 4], [11, 4], [11, 9], [3, 9], [3, 15], [10, 15], [10, 23]]
+  }),
+  // third preset: a double switchback that crosses itself twice, so the same
+  // tower covers two stretches of lane. Air skips the second crossing.
+  serp: makeMap({
+    key: 'serp', label: 'Serpent Circuit', cols: 26, rows: 18,
+    path: [[-1, 16], [6, 16], [6, 12], [19, 12], [19, 8], [4, 8], [4, 3], [14, 3], [14, 15], [23, 15], [23, 2], [25, 2]],
+    air: [[-1, 16], [6, 16], [6, 12], [19, 12], [19, 8], [4, 8], [4, 3], [14, 3], [14, 15], [23, 15], [23, 2], [25, 2]]
   })
 };
+
+// ---- custom maps ------------------------------------------------------------
+// A community map arrives from Supabase (or the editor) as JSON. It has to be
+// rebuilt into the same shape makeMap() produces, and it is validated first:
+// axis-aligned segments only, inside the grid, and long enough to be a lane.
+export const CUSTOM_MIN_COLS = 12;
+export const CUSTOM_MIN_ROWS = 12;
+export const CUSTOM_MAX_COLS = 40;
+export const CUSTOM_MAX_ROWS = 40;
+
+export function validateMapDef(def) {
+  if (!def || !Array.isArray(def.path) || def.path.length < 2) return 'Draw a path with at least two points';
+  const cols = Number(def.cols), rows = Number(def.rows);
+  if (!Number.isInteger(cols) || !Number.isInteger(rows)) return 'Bad grid size';
+  if (cols < CUSTOM_MIN_COLS || rows < CUSTOM_MIN_ROWS) return `Grid must be at least ${CUSTOM_MIN_COLS}x${CUSTOM_MIN_ROWS}`;
+  if (cols > CUSTOM_MAX_COLS || rows > CUSTOM_MAX_ROWS) return `Grid must be at most ${CUSTOM_MAX_COLS}x${CUSTOM_MAX_ROWS}`;
+  if (def.path.length > 64) return 'Too many path points (64 max)';
+  for (const pt of def.path) {
+    if (!Array.isArray(pt) || pt.length !== 2 || !pt.every(Number.isInteger)) return 'Path points must be integer pairs';
+  }
+  for (let i = 1; i < def.path.length; i++) {
+    const [ax, ay] = def.path[i - 1], [bx, by] = def.path[i];
+    if (ax !== bx && ay !== by) return 'Every segment must be horizontal or vertical';
+    if (ax === bx && ay === by) return 'Two path points are in the same place';
+  }
+  // the entry may hang off the edge, the core must be inside
+  const first = def.path[0], last = def.path[def.path.length - 1];
+  if (last[0] < 0 || last[1] < 0 || last[0] >= cols || last[1] >= rows) return 'The core must sit inside the board';
+  if (first[0] < -1 || first[1] < -1) return 'The entry hangs too far off the board';
+  const length = def.path.reduce((n, pt, i) => i ? n + Math.abs(pt[0] - def.path[i - 1][0]) + Math.abs(pt[1] - def.path[i - 1][1]) : 0, 0);
+  if (length < Math.max(cols, rows) * 0.8) return 'That path is too short to defend';
+  return null;
+}
+
+// Wrap a validated definition as a playable map. Cached per id so the engine's
+// path cache and the renderer's segment cache keep working.
+const customCache = new Map();
+export function customMap(def) {
+  const bad = validateMapDef(def);
+  if (bad) throw new Error(bad);
+  const key = 'custom:' + (def.id ?? (def.cols + 'x' + def.rows + ':' + JSON.stringify(def.path)));
+  if (customCache.has(key)) return customCache.get(key);
+  const map = makeMap({
+    key, label: def.name || 'Community map',
+    cols: Number(def.cols), rows: Number(def.rows),
+    path: def.path.map(p => [Number(p[0]), Number(p[1])]),
+    air: Array.isArray(def.air) && def.air.length >= 2 && !validateMapDef({ ...def, path: def.air })
+      ? def.air.map(p => [Number(p[0]), Number(p[1])])
+      : def.path.map(p => [Number(p[0]), Number(p[1])])
+  });
+  map.custom = true;
+  map.id = def.id ?? null;
+  customCache.set(key, map);
+  return map;
+}
+
+// Resolution hook. MAPS only holds the presets; community maps are registered
+// at runtime, so lookups go through here rather than MAPS[key] directly.
+const extraMaps = new Map();
+export function registerMap(map) {
+  if (map && map.key) extraMaps.set(map.key, map);
+  return map;
+}
+export function mapByKey(key) {
+  return MAPS[key] || extraMaps.get(key) || null;
+}
 
 // The map in play. Mutable at runtime so a portrait phone can pick the tall one;
 // three.js-style free cloning isn't worth it — every reader goes through here.

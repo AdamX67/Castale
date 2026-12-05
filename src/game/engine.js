@@ -1,5 +1,5 @@
 import {
-  TILE, MAP, MAPS, COLS, ROWS, PATH, AIR_PATH, PATH_TILES, isBuildable,
+  TILE, MAP, MAPS, mapByKey, COLS, ROWS, PATH, AIR_PATH, PATH_TILES, isBuildable,
   TOWERS, UPGRADE_COST, ENEMIES, WAVES, RAID_SENDERS,
   START_GOLD_COOP, START_GOLD_VERSUS, START_LIVES, TOWER_ALIASES,
   CHARMS, charmPrice, DIFFICULTIES, RAPID_FIRE_RESIST
@@ -80,7 +80,7 @@ export class Game {
     this.infiniteGold = !!opts.infiniteGold;
     this.difficulty = DIFFICULTIES[opts.difficulty] || DIFFICULTIES.medium;
     this.diff = this.difficulty;             // shorthand used by the formulas
-    this.map = MAPS[opts.map] || MAP.current;
+    this.map = mapByKey(opts.map) || MAP.current;
     MAP.current = this.map;   // renderer + build checks read through this
     this.paths = pathsFor(this.map);
     this.gold = Math.round((this.mode === 'coop' ? START_GOLD_COOP : START_GOLD_VERSUS) * this.diff.gold);

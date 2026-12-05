@@ -130,6 +130,19 @@
               <small>The Spiral Keep — portrait board.</small>
             </span>
           </label>
+          <label class="privacyOpt">
+            <input type="radio" name="map" value="serp" />
+            <span class="privacyCard">
+              <b>26 × 18</b>
+              <small>Serpent Circuit — crossfire board.</small>
+            </span>
+          </label>
+          <button type="button" id="openEditor" class="privacyOpt editorOpt">
+            <span class="privacyCard">
+              <b>MAP EDITOR</b>
+              <small>Draw your own lane and publish it.</small>
+            </span>
+          </button>
         </div>
 
         <label class="lbl">Room privacy</label>
@@ -446,6 +459,7 @@
         <button data-atab="accounts" class="authTab">ACCOUNTS</button>
         <button data-atab="chat" class="authTab">CHAT</button>
         <button data-atab="scores" class="authTab">SCORES</button>
+        <button data-atab="maps" class="authTab">MAPS</button>
       </nav>
 
       <section id="atab-rooms" class="adminPane">
@@ -467,6 +481,13 @@
           <button id="btnPurgeChat" class="btn small danger">Purge all chat</button>
         </div>
         <div id="adminChat" class="adminList"></div>
+      </section>
+
+      <section id="atab-maps" class="adminPane hidden">
+        <div class="adminToolbar">
+          <span class="muted small" id="mapsMeta"></span>
+        </div>
+        <div id="adminMaps" class="adminList"></div>
       </section>
 
       <section id="atab-scores" class="adminPane hidden">
@@ -556,6 +577,54 @@
 <!-- rival tracker + pass banner, fixed to the game screen -->
 <div id="rivalPill" class="rivalPill hidden"></div>
 <div id="rivalBanner" class="rivalBanner hidden"></div>
+
+
+<!-- ===================== MAP EDITOR ===================== -->
+<div id="editorModal" class="overlay hidden">
+  <div class="sheet editorSheet" role="dialog" aria-label="Map editor">
+    <header class="sheetHead">
+      <h3>MAP EDITOR</h3>
+      <button id="editorClose" class="iconBtn">✕</button>
+    </header>
+
+    <p class="muted tiny">Click tiles to draw the lane from the entry to your core. Segments must be straight lines; the core is always the last tile you click.</p>
+
+    <div class="editorBar">
+      <label class="field inline"><span>NAME</span>
+        <input id="editorName" maxlength="40" placeholder="My gauntlet" />
+      </label>
+      <label class="field inline"><span>GRID</span>
+        <select id="editorSize">
+          <option value="20x16">20 × 16</option>
+          <option value="26x18" selected>26 × 18</option>
+          <option value="16x24">16 × 24</option>
+          <option value="30x16">30 × 16</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="editorCanvasWrap">
+      <canvas id="editorCanvas" class="editorCanvas"></canvas>
+    </div>
+
+    <div class="editorStatus">
+      <span id="editorInfo" class="muted tiny">0 tiles · click the left edge to begin</span>
+      <span id="editorError" class="editorError"></span>
+    </div>
+
+    <div class="editorActions">
+      <button id="editorUndo" class="btn">UNDO</button>
+      <button id="editorClear" class="btn">CLEAR</button>
+      <button id="editorTest" class="btn primary">TEST RUN</button>
+      <button id="editorPublish" class="btn merge">PUBLISH</button>
+    </div>
+
+    <div id="editorCommunity" class="editorCommunity">
+      <h4 class="lbl">COMMUNITY MAPS</h4>
+      <div id="communityList" class="communityList"></div>
+    </div>
+  </div>
+</div>
 
 </body>
 </html>

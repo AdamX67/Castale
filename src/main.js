@@ -6,7 +6,8 @@ import { meta, SKINS } from './meta.js';
 import { setTowerSkin } from './sprites/atlas.js';
 import { runTracker } from './anticheat.js';
 import { initMetaUI, paintRival, loadBoard as loadMetaBoard, badgeMarkup } from './metaUI.js';
-import { TOWERS, TOWER_ORDER, TOWER_ALIASES, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, chooseMapForScreen, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
+import { initMapEditor } from './mapEditor.js';
+import { TOWERS, TOWER_ORDER, TOWER_ALIASES, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, mapByKey, registerMap, customMap, chooseMapForScreen, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
 import { wireAdmin } from './admin.js';
@@ -711,21 +712,39 @@ function readMapChoice() {
   return picked;
 }
 
-function applyMapChoice({ restoredMap } = {}) {
+function applyMapChoice({ restoredMap, map, persist = true } = {}) {
+  if (map) {
+    MAP.current = map;
+    state.mapKey = map.key;
+    if (state.renderer) state.renderer.useMap(map);
+    return map;
+  }
   // read the radio at game start so a changed picker always takes effect
   const radio = document.querySelector('input[name=map]:checked');
-  if (radio) localStorage.setItem('castale.map', radio.value);
+  if (radio && persist) localStorage.setItem('castale.map', radio.value);
   const picked = radio?.value || localStorage.getItem('castale.map') || 'auto';
   // explicit player choice wins, then a resumed run's own map, then the screen
   const want = picked !== 'auto' ? picked : (restoredMap || chooseMapForScreen().key);
-  MAP.current = MAPS[want] || MAPS.wide;
+  MAP.current = mapByKey(want) || MAPS.wide;
   state.mapKey = MAP.current.key;
   if (state.renderer) state.renderer.useMap(MAP.current);
   return MAP.current;
 }
 
-function beginGame(restored = null) {
-  const map = applyMapChoice({ restoredMap: restored ? restored.map.key : null });
+// Play a map that came from the editor or the community table. It is not
+// written to localStorage: `castale.map` stays on the presets, so the next
+// run does not silently resume somebody else's board.
+function startCustomGame(map) {
+  registerMap(map);
+  MAP.current = map;
+  state.mapKey = map.key;
+  state.customMap = map;
+  state.mode = 'solo';
+  beginGame(null, { map, persist: false });
+}
+
+function beginGame(restored = null, opts = {}) {
+  const map = applyMapChoice({ restoredMap: restored ? restored.map.key : null, map: opts.map, persist: opts.persist !== false });
   const difficulty = restored ? (restored.diff?.key || readDifficulty()) : readDifficulty();
   state.difficulty = difficulty;
   state.game = restored || new Game({ mode: state.mode, ...state.cheats, map: map.key, difficulty });
@@ -1794,6 +1813,8 @@ function bindGameChrome() {
     b.onmouseleave = () => { sp.style.backgroundImage = `url('${idle}')`; };
   };
   initMetaUI({ toast });
+  initMapEditor({ toast, onTest: (map) => startCustomGame(map) });
+  window.__castalePlayCustomMap = (map) => startCustomGame(map);
   // the equipped skin re-tints the tower cache; subscribe once, then apply
   meta.onChange(() => setTowerSkin(meta.state.skin));
   setTowerSkin(meta.state.skin);
