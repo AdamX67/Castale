@@ -672,6 +672,7 @@ function beginGame(restored = null) {
   renderRaids();
   state.score = 0;
   state.speed = 1;
+  setZoom(Number(localStorage.getItem('castale.zoom') || 100));
   $('hudName').textContent = (state.name || 'YOU').toUpperCase();
   $('hudBest').textContent = state.best;
   $('btnSpeed').classList.remove('on');
@@ -796,6 +797,40 @@ function wireBoard() {
     if (existing) { state.selected = existing.id; renderInspector(); }
     else if (state.buildType) placeTower(tx, ty, state.buildType);
   }, { passive: true });
+}
+
+// ---- board zoom (phones): 100% -> 150% -> 200%, panning while zoomed ----
+function toggleZoom() {
+  const stage = document.querySelector('.boardStage');
+  const board = $('board');
+  if (!stage || !board) return;
+  const steps = [100, 150, 200];
+  const cur = Number(localStorage.getItem('castale.zoom') || 100);
+  const next = steps[(steps.indexOf(cur) + 1) % steps.length];
+  setZoom(next);
+}
+
+function setZoom(pct) {
+  const stage = document.querySelector('.boardStage');
+  const board = $('board');
+  const tag = $('zoomTag');
+  if (!stage || !board) return;
+  localStorage.setItem('castale.zoom', String(pct));
+  state.zoom = pct;
+  const zoomed = pct > 100;
+  stage.classList.toggle('zoomed', zoomed);
+  stage.style.setProperty('--board-zoom', zoomed ? pct + '%' : '');
+  if (tag) { tag.textContent = pct + '%'; tag.classList.toggle('show', zoomed); }
+  if (zoomed) {
+    // keep the core in view when zooming in
+    requestAnimationFrame(() => {
+      stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) * 0.55;
+      stage.scrollTop = (stage.scrollHeight - stage.clientHeight) * 0.5;
+    });
+  } else {
+    stage.scrollLeft = 0; stage.scrollTop = 0;
+  }
+  state.renderer?.resize();
 }
 
 function placeTower(x, y, type) {
@@ -1564,6 +1599,7 @@ function bindGameChrome() {
   $('btnWave2').onclick = launch;
   $('btnPause').onclick = pause;
   $('btnPause2').onclick = pause;
+  if ($('btnZoom')) $('btnZoom').onclick = () => toggleZoom();
   const spd = $('btnSpeed');
   if (spd) {
     const idle = iconButtonSprite('speed', { hover: false })?.toDataURL();

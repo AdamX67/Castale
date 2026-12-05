@@ -29,11 +29,20 @@ export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    // a phone at 412 CSS px wide still renders 1320 model px; a 2x backing
+    // store there is pure cost, so the ratio is capped by total painted pixels
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
     this.w = COLS * TILE;
     this.h = ROWS * TILE;
     this.resize();
     window.addEventListener('resize', () => this.resize());
+    // layout can settle after the first paint (fonts, safe areas, orientation)
+    if (typeof ResizeObserver !== 'undefined') {
+      this._ro = new ResizeObserver(() => this.resize());
+      this._ro.observe(canvas);
+    }
+    setTimeout(() => this.resize(), 120);
+    window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 200));
     this.selected = null;
     this.ghost = null;
     this.hoverTower = null;
@@ -42,11 +51,16 @@ export class Renderer {
   }
 
   resize() {
-    this.canvas.width = this.w * this.dpr;
-    this.canvas.height = this.h * this.dpr;
+    const cssW = this.canvas.getBoundingClientRect().width || window.innerWidth || this.w;
+    const ratio = Math.max(1, Math.min(this.dpr, cssW / this.w));
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.canvas.width = Math.round(this.w * ratio);
+    this.canvas.height = Math.round(this.h * ratio);
     this.canvas.style.aspectRatio = this.w + ' / ' + this.h;
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    this._ratio = ratio;
   }
+
 
   toTile(clientX, clientY) {
     const r = this.canvas.getBoundingClientRect();
