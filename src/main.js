@@ -2,7 +2,8 @@ import './style.css';
 import { Game, posAlongPath } from './game/engine.js';
 import { Renderer } from './game/render.js';
 import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, isBuildable } from './config.js';
-import { net } from './net.js';
+import { net, supabase } from './net.js';
+import { account } from './account.js';
 import { warmAtlas, buttonDataURL, iconButtonSprite, lockOverlaySprite } from './sprites/atlas.js';
 
 const $ = id => document.getElementById(id);
@@ -33,7 +34,10 @@ const state = {
   best: Number(localStorage.getItem('castale.best') || 0),
   score: 0,
   unlocks: { rail: false },
-  bestWave: Number(localStorage.getItem('castale.bestWave') || 0)
+  bestWave: Number(localStorage.getItem('castale.bestWave') || 0),
+  roomPublic: true,
+  authMode: 'signin',
+  roomIsPublic: true
 };
 
 // ================================================================== landing
@@ -47,6 +51,8 @@ function boot() {
     if (e.key === 'Enter') document.querySelector('input[name=mode]:checked')
       ? createRoom() : null;
   });
+
+  wireAccount();
 
   $('btnSolo').onclick = () => startSolo();
   $('btnCreate').onclick = () => createRoom();
@@ -102,6 +108,144 @@ async function reportWave(wave) {
   } catch { /* offline tolerated */ }
 }
 
+// ================================================================ accounts
+function wireAccount() {
+  const chip = $('accountChip');
+  const modal = $('accountModal');
+
+  const paint = () => {
+    const signed = account.isSignedIn;
+    const name = account.displayName || '';
+    chip.classList.toggle('signedIn', signed);
+    $('acName').textContent = signed ? name : 'Sign in';
+    $('acSub').textContent = signed
+      ? `WAVE ${account.profile?.best_wave ?? 0} · ${account.profile?.games_played ?? 0} GAMES`
+      : 'save progress to Supabase';
+    $('acAvatar').textContent = signed ? (name[0] || '?').toUpperCase() : '?';
+
+    $('authForm').classList.toggle('hidden', signed);
+    $('authProfile').classList.toggle('hidden', !signed);
+    if (signed) {
+      $('authTitle').textContent = 'ACCOUNT';
+      $('pfAvatar').textContent = (name[0] || '?').toUpperCase();
+      $('pfName').textContent = name;
+      $('pfEmail').textContent = account.user?.email || '';
+      $('pfWave').textContent = account.profile?.best_wave ?? 0;
+      $('pfGames').textContent = account.profile?.games_played ?? 0;
+      $('pfRail').textContent = account.profile?.rail_unlocked ? 'OPEN' : 'LOCKED';
+      if (account.profile?.rail_unlocked) {
+        state.unlocks.rail = true;
+        renderShop();
+      }
+      if (account.profile?.best_wave) {
+        state.bestWave = Math.max(state.bestWave, account.profile.best_wave);
+        if (state.bestWave >= 8) state.unlocks.rail = true;
+      }
+      // use the account callsign as the player name
+      if (name && !state.name) {
+        state.name = name;
+        localStorage.setItem('castale.name', name);
+        $('nameInput').value = name;
+      }
+    } else {
+      $('authTitle').textContent = state.authMode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
+    }
+  };
+
+  account.onChange = paint;
+  account.init().then(paint).catch(paint);
+
+  chip.onclick = () => { modal.classList.remove('hidden'); paint(); };
+  $('authClose').onclick = () => modal.classList.add('hidden');
+  modal.onclick = e => { if (e.target.id === 'accountModal') modal.classList.add('hidden'); };
+
+  const setMode = mode => {
+    state.authMode = mode;
+    $('tabSignIn').classList.toggle('active', mode === 'signin');
+    $('tabSignUp').classList.toggle('active', mode === 'signup');
+    $('signUpFields').classList.toggle('hidden', mode !== 'signup');
+    $('authSubmit').textContent = mode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
+    $('authTitle').textContent = mode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
+    $('authPass').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+    $('authError').classList.add('hidden');
+  };
+  $('tabSignIn').onclick = () => setMode('signin');
+  $('tabSignUp').onclick = () => setMode('signup');
+
+  const showError = msg => {
+    const box = $('authError');
+    box.textContent = msg;
+    box.classList.remove('hidden');
+  };
+
+  const submit = async () => {
+    const email = $('authEmail').value.trim();
+    const pass = $('authPass').value;
+    const name = $('authName').value.trim() || email.split('@')[0];
+    const signup = state.authMode === 'signup';
+    const invalid = account.validate(email, pass, signup ? name : null);
+    if (invalid) return showError(invalid);
+
+    $('authError').classList.add('hidden');
+    $('authSubmit').disabled = true;
+    $('authSubmit').textContent = signup ? 'CREATING…' : 'SIGNING IN…';
+    try {
+      if (signup) {
+        const res = await account.signUp(email, pass, name);
+        if (res.needsConfirm) {
+          showError('Account created — check your email to confirm, then sign in.');
+          setMode('signin');
+          return;
+        }
+        state.name = account.displayName || name;
+        localStorage.setItem('castale.name', state.name);
+        $('nameInput').value = state.name;
+        toast('Signed in as ' + state.name);
+      } else {
+        await account.signIn(email, pass);
+        state.name = state.name || account.displayName;
+        toast('Welcome back, ' + (account.displayName || 'warden'));
+      }
+      modal.classList.add('hidden');
+      paint();
+      refreshUnlocks();
+    } catch (e) {
+      showError(prettyAuthError(e));
+    } finally {
+      $('authSubmit').disabled = false;
+      // repaint the button label without clearing a displayed error
+      const errVisible = !$('authError').classList.contains('hidden');
+      const errText = $('authError').textContent;
+      setMode(state.authMode);
+      if (errVisible) {
+        $('authError').textContent = errText;
+        $('authError').classList.remove('hidden');
+      }
+    }
+  };
+
+  $('authSubmit').onclick = submit;
+  ['authEmail', 'authPass', 'authName'].forEach(id => {
+    $(id).addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  });
+
+  $('authSignOut').onclick = async () => {
+    await account.signOut();
+    toast('Signed out');
+    paint();
+  };
+}
+
+function prettyAuthError(e) {
+  const m = String(e?.message || e || 'Something went wrong');
+  if (/invalid login credentials/i.test(m)) return 'Wrong email or password';
+  if (/already registered|already exists/i.test(m)) return 'That email already has an account — sign in instead';
+  if (/password/i.test(m) && /least|short/i.test(m)) return 'Password needs at least 6 characters';
+  if (/rate limit|too many/i.test(m)) return 'Too many attempts — wait a minute and retry';
+  if (/fetch failed|network/i.test(m)) return 'Network unreachable — check your connection';
+  return m;
+}
+
 function needName() {
   if (!state.name) { $('nameInput').focus(); toast('Pick a name first'); return true; }
   return false;
@@ -115,8 +259,10 @@ async function refreshRooms() {
     if (!rooms.length) { box.appendChild(el('div', 'muted', 'No open rooms yet — create one.')); return; }
     for (const r of rooms) {
       const row = el('button', 'roomRow');
+      const priv = r.is_public === false;
       row.innerHTML = `<span class="code">${r.code}</span>
         <span class="modeTag ${r.mode}">${r.mode === 'versus' ? 'Versus' : 'Co-op'}</span>
+        ${priv ? '<span class="tag private">private</span>' : ''}
         <span class="muted">${escapeHtml(r.host_name)} · ${r.player_count}/4</span>`;
       row.onclick = () => { $('joinCode').value = r.code; joinRoom(); };
       box.appendChild(row);
@@ -139,8 +285,12 @@ function startSolo() {
 async function createRoom() {
   if (needName()) return;
   const mode = document.querySelector('input[name=mode]:checked').value;
+  const isPublic = (document.querySelector('input[name=privacy]:checked')?.value || 'public') === 'public';
+  state.roomPublic = isPublic;
   try {
-    const code = await net.createRoom(state.name, mode);
+    const created = await net.createRoom(state.name, mode, isPublic);
+    const code = created.code;
+    state.roomIsPublic = created.isPublic;
     state.roomCode = code;
     state.mode = mode;
     state.isHost = true;
@@ -156,6 +306,7 @@ async function createRoom() {
   } catch (e) {
     // offline / blocked: still let people play by generating a local room code
     const code = Math.random().toString(36).slice(2, 7).toUpperCase();
+    state.roomIsPublic = isPublic;
     state.roomCode = code;
     state.mode = mode;
     state.isHost = true;
@@ -832,6 +983,17 @@ function showGameOver(g) {
     <div><span>Gold</span><b>${g.goldEarned}</b></div>
     <div><span>Lives</span><b>${g.lives}</b></div>`;
   net.reportScore(state.mode, won ? WAVES.length : g.wave, g.goldEarned, won ? 'victory' : 'defeat');
+  if (account.isSignedIn) {
+    account.reportProgress(won ? WAVES.length : g.wave, g.goldEarned, won ? 'victory' : 'defeat')
+      .then(r => {
+        if (r && !r.error) {
+          state.bestWave = Math.max(state.bestWave, r.best_wave || 0);
+          if (r.rail) state.unlocks.rail = true;
+          renderShop();
+        }
+      })
+      .catch(() => {});
+  }
   $('screen-over').classList.remove('hidden');
   $('screen-over').classList.add('active');
   loadBoard();
@@ -1018,7 +1180,8 @@ function renderPlayers() {
       <span class="tag">${p.name === state.players?.[0]?.name ? 'host' : 'ready'}</span>`;
     box.appendChild(row);
   });
-  $('lobbyMode').textContent = MODES[state.mode] || '';
+  const privacy = state.roomIsPublic === false ? ' · PRIVATE ROOM' : ' · PUBLIC ROOM';
+  $('lobbyMode').textContent = (MODES[state.mode] || '') + privacy;
   $('hostOnly')?.classList.toggle('hidden', !state.isHost);
   $('guestNote').classList.toggle('hidden', state.isHost);
 }

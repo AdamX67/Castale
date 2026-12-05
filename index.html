@@ -21,12 +21,37 @@
         <h1>CASTALE</h1>
         <p class="tagline">STRATEGY TOWER DEFENCE · CO-OP &amp; VERSUS · LIVE CHAT</p>
       </div>
+      <button id="accountChip" class="accountChip">
+        <span class="acAvatar" id="acAvatar">?</span>
+        <span class="acText">
+          <b id="acName">Sign in</b>
+          <small id="acSub">save progress to Supabase</small>
+        </span>
+      </button>
     </header>
 
     <div class="lobbyGrid">
       <div class="panel">
         <label class="lbl">Callsign</label>
         <input id="nameInput" class="input" maxlength="16" placeholder="AdamX0228" autocomplete="off" />
+
+        <label class="lbl">Room privacy</label>
+        <div class="privacyPick">
+          <label class="privacyOpt">
+            <input type="radio" name="privacy" value="public" checked />
+            <span class="privacyCard">
+              <b>PUBLIC</b>
+              <small>Listed in open rooms — anyone with the code or list can join.</small>
+            </span>
+          </label>
+          <label class="privacyOpt">
+            <input type="radio" name="privacy" value="private" />
+            <span class="privacyCard">
+              <b>PRIVATE</b>
+              <small>Hidden from the list. Only people you send the invite link to.</small>
+            </span>
+          </label>
+        </div>
 
         <label class="lbl">Mode</label>
         <div class="modePick">
@@ -225,6 +250,53 @@
     </div>
   </div>
 </section>
+
+<!-- ================= ACCOUNT ================= -->
+<div id="accountModal" class="overlay hidden">
+  <div class="sheet authSheet">
+    <header class="sheetHead">
+      <h3 id="authTitle">SIGN IN</h3>
+      <button id="authClose" class="iconBtn">✕</button>
+    </header>
+
+    <div id="authForm">
+      <div class="authTabs">
+        <button id="tabSignIn" class="authTab active">SIGN IN</button>
+        <button id="tabSignUp" class="authTab">CREATE ACCOUNT</button>
+      </div>
+
+      <label class="lbl">Email</label>
+      <input id="authEmail" class="input" type="email" autocomplete="email" placeholder="warden@example.com" />
+      <label class="lbl">Password</label>
+      <input id="authPass" class="input" type="password" autocomplete="current-password" placeholder="••••••••" />
+      <div id="signUpFields" class="hidden">
+        <label class="lbl">Callsign</label>
+        <input id="authName" class="input" maxlength="16" placeholder="Warden" />
+        <p class="muted small">Your callsign is shown to other players and saved with your profile.</p>
+      </div>
+
+      <button id="authSubmit" class="btn primary wide">SIGN IN</button>
+      <p class="muted small center">Progress (best wave, Rail unlock, games played) is stored in Supabase.</p>
+    </div>
+    <p id="authError" class="authError hidden"></p>
+
+    <div id="authProfile" class="hidden">
+      <div class="profileCard">
+        <div class="pfAvatar" id="pfAvatar">?</div>
+        <div>
+          <b id="pfName">—</b>
+          <div class="muted small" id="pfEmail"></div>
+        </div>
+      </div>
+      <div class="pfStats">
+        <div><span>BEST WAVE</span><b id="pfWave">0</b></div>
+        <div><span>GAMES</span><b id="pfGames">0</b></div>
+        <div><span>RAIL</span><b id="pfRail">LOCKED</b></div>
+      </div>
+      <button id="authSignOut" class="btn wide">Sign out</button>
+    </div>
+  </div>
+</div>
 
 <div id="toast" class="toast"></div>
 <script type="module" src="/src/main.js"></script>

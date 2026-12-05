@@ -13,6 +13,16 @@ npm run dev        # http://localhost:5173
 
 Open the page, pick a name, then choose **Practice solo**, **Create room** or join with a 5-letter code. Share the invite link (`?room=CODE`) with a friend — they land straight in your lobby.
 
+### Accounts & room privacy
+
+- **Create an account** from the chip in the lobby header (email + password + callsign). Sessions persist through Supabase auth, so the next visit is already signed in.
+- Profiles live in `castale_profiles`: display name, **best wave**, **Rail unlock**, and games played. They're restored on load and saved through `castale_report_progress()` at the end of every run.
+- **Room privacy** is chosen at creation:
+  - **Public** — appears in the lobby list for anyone to join.
+  - **Private** — hidden from the list; only people you send the invite link (`?room=CODE`) to can join.
+  The waiting room labels which one you're in, and private rooms carry a `private` badge wherever they appear.
+- `castale_list_rooms()` is a security-definer RPC that only ever returns public lobby rooms, so private codes can't be enumerated even if a client queries the table directly.
+
 ## What's in the box
 
 **Strategy first.** Seven towers, each with three upgrade levels and a distinct job:
@@ -63,6 +73,7 @@ src/sprites/atlas.js  procedural sprite atlas (towers, enemies, fx, UI buttons)
 src/game/entities.js  Tower / Enemy / projectile / particle classes (own draw + fps)
 src/game/engine.js    deterministic simulation (no DOM) — testable in Node
 src/game/render.js    canvas renderer: backdrop, lane pulses, sprite compositing
+src/account.js        Supabase auth, profile sync, progress persistence
 src/net.js            Supabase transport: realtime channel + REST fallback
 ```
 
