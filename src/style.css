@@ -1190,3 +1190,13 @@ p { line-height: 1.55; }
 @media (max-width: 560px) {
   .editorActions .btn { flex: 1 0 44%; }
 }
+
+/* ---- co-op gold transfer ------------------------------------------------- */
+.coopPane { margin-top: 14px; border-top: 1px solid rgba(126,160,220,.18); padding-top: 12px; }
+.goldRow { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.goldRow input {
+  width: 96px; padding: 8px 10px; border-radius: 8px;
+  background: rgba(10,16,30,.85); border: 1px solid rgba(255,214,122,.35);
+  color: #ffe9a8; font: 700 13px var(--mono, monospace); text-align: center;
+}
+.goldRow .btn { flex: 1; }
