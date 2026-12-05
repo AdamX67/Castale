@@ -390,6 +390,16 @@ p { line-height: 1.55; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25;
 }
 .towerCard.locked .tname { color: var(--dim2); }
+.towerCard .tsub {
+  display: block; max-width: 100%; font-family: var(--mono); font-size: 8px; letter-spacing: 0.02em;
+  color: var(--dim); text-transform: uppercase; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; line-height: 1.3;
+}
+.towerCard.locked .tsub { color: var(--dim2); }
+.shopTile .tileSub {
+  display: block; margin-bottom: 5px; font-family: var(--mono); font-size: 9.5px;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent, var(--dim));
+}
 .shopTile .tileName {
   display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px;
   font-family: var(--mono); font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em;
@@ -521,17 +531,18 @@ p { line-height: 1.55; }
     padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
   }
   .shopBar {
-    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78px;
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 80px;
     gap: 7px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity;
     padding: 2px 2px 6px; -webkit-overflow-scrolling: touch; scrollbar-width: none;
   }
   .shopBar::-webkit-scrollbar { display: none; }
   .towerCard {
-    padding: 7px 5px 6px; scroll-snap-align: start; min-height: 96px;
+    padding: 7px 5px 6px; scroll-snap-align: start; min-height: 104px;
     justify-content: flex-start; gap: 3px;
   }
   .towerCard .tsprite { height: 34px; }
   .towerCard .tname { font-size: 9.5px; letter-spacing: 0.04em; }
+  .towerCard .tsub { font-size: 7.5px; letter-spacing: 0; }
   .towerCard .tc { font-size: 10px; }
   .towerCard .tkey { font-size: 7.5px; top: 3px; left: 4px; }
 
@@ -559,6 +570,7 @@ p { line-height: 1.55; }
   .towerCard { min-height: 82px; padding: 5px 4px; }
   .towerCard .tsprite { height: 26px; }
   .towerCard .tname { font-size: 9px; }
+  .towerCard .tsub { font-size: 7px; }
   .waveInfo { display: none; }
 }
 
