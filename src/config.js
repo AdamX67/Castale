@@ -1,16 +1,10 @@
 // ---- Castale: strategy tower defence -------------------------------------
 export const TILE = 44;
-export const COLS = 30;
-export const ROWS = 16;
 
-// Path in tile coordinates (centres). Ground enemies walk it left to right.
-export const PATH = [
-  [-1, 2], [10, 2], [10, 6], [22, 6], [22, 10], [8, 10], [8, 13], [26, 13]
-];
-// Air units hover over the same corridors but skip the final switchback,
-// so ground-side towers can still cover them.
-export const AIR_PATH = [[-1, 2], [10, 2], [10, 6], [22, 6], [22, 10], [26, 13]];
-
+// --------------------------------------------------------------------- maps
+// A map is a grid plus an entry-to-core path. WIDE is the original 30x16
+// landscape board; TALL is a 16x24 portrait board for phones, where a wide
+// board can only ever be about 220px tall.
 function lineTiles(a, b) {
   const out = [];
   const [x1, y1] = a, [x2, y2] = b;
@@ -20,20 +14,75 @@ function lineTiles(a, b) {
   while (x !== x2 || y !== y2) {
     x += dx; y += dy;
     out.push([x, y]);
+    if (out.length > 4096) throw new Error('map path must be axis-aligned');
   }
   return out;
 }
 
-export const PATH_TILES = (() => {
-  const s = new Set();
-  for (let i = 0; i < PATH.length - 1; i++) {
-    for (const [x, y] of lineTiles(PATH[i], PATH[i + 1])) s.add(x + ',' + y);
+function makeMap(def) {
+  const { cols, rows, path, air } = def;
+  const tiles = new Set();
+  for (let i = 0; i < path.length - 1; i++) {
+    for (const [x, y] of lineTiles(path[i], path[i + 1])) tiles.add(x + ',' + y);
   }
-  return s;
-})();
+  const W = cols * TILE, H = rows * TILE;
+  return {
+    key: def.key,
+    label: def.label,
+    cols, rows, path, air,
+    tiles,
+    width: W,
+    height: H,
+    isBuildable: (x, y) => x >= 0 && y >= 0 && x < cols && y < rows && !tiles.has(x + ',' + y),
+    // tile coords -> pixel centre
+    centre: (x, y) => ({ x: x * TILE + TILE / 2, y: y * TILE + TILE / 2 }),
+    // where the keep sits
+    core: (() => {
+      const last = path[path.length - 1];
+      return { x: last[0] * TILE + TILE / 2, y: last[1] * TILE + TILE / 2 };
+    })()
+  };
+}
 
-export const isBuildable = (x, y) =>
-  x >= 0 && y >= 0 && x < COLS && y < ROWS && !PATH_TILES.has(x + ',' + y);
+export const MAPS = {
+  wide: makeMap({
+    key: 'wide', label: 'The Long Road', cols: 30, rows: 16,
+    // ground enemies walk left to right
+    path: [[-1, 2], [10, 2], [10, 6], [22, 6], [22, 10], [8, 10], [8, 13], [26, 13]],
+    // air units skip the final switchback, so ground towers can still cover them
+    air: [[-1, 2], [10, 2], [10, 6], [22, 6], [22, 10], [26, 13]]
+  }),
+  tall: makeMap({
+    key: 'tall', label: 'The Spiral Keep', cols: 16, rows: 24,
+    // winds down from the top edge to the keep at the bottom
+    // every segment must be axis-aligned (lineTiles only handles those)
+    path: [[5, -1], [5, 4], [11, 4], [11, 9], [3, 9], [3, 15], [10, 15], [10, 20], [8, 20], [8, 23]],
+    air: [[5, -1], [5, 4], [11, 4], [11, 9], [3, 9], [3, 15], [10, 15], [10, 23]]
+  })
+};
+
+// The map in play. Mutable at runtime so a portrait phone can pick the tall one;
+// three.js-style free cloning isn't worth it — every reader goes through here.
+export const MAP = { current: MAPS.wide };
+if (typeof window !== 'undefined' && window.innerHeight > window.innerWidth * 1.15 &&
+    Math.min(window.innerWidth, window.innerHeight) <= 760) {
+  MAP.current = MAPS.tall;   // a portrait phone starts on the portrait board
+}
+
+// pick the map that fits the screen: portrait phones get the tall board
+export function chooseMapForScreen() {
+  const portrait = typeof window !== 'undefined' && window.innerHeight > window.innerWidth * 1.15;
+  const phone = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 760;
+  return phone && portrait ? MAPS.tall : MAPS.wide;
+}
+
+// backwards-compatible exports (the wide map's geometry)
+export const COLS = MAPS.wide.cols;
+export const ROWS = MAPS.wide.rows;
+export const PATH = MAPS.wide.path;
+export const AIR_PATH = MAPS.wide.air;
+export const PATH_TILES = MAPS.wide.tiles;
+export const isBuildable = (x, y) => MAP.current.isBuildable(x, y);
 
 // ---- towers ---------------------------------------------------------------
 export const TOWERS = {

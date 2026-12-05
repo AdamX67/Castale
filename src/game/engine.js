@@ -1,5 +1,5 @@
 import {
-  TILE, COLS, ROWS, PATH, AIR_PATH, PATH_TILES, isBuildable,
+  TILE, MAP, MAPS, COLS, ROWS, PATH, AIR_PATH, PATH_TILES, isBuildable,
   TOWERS, UPGRADE_COST, ENEMIES, WAVES, RAID_SENDERS,
   START_GOLD_COOP, START_GOLD_VERSUS, START_LIVES, TOWER_ALIASES,
   CHARMS, charmPrice
@@ -19,8 +19,20 @@ function buildPathTiles(pts) {
   return out;
 }
 
-const GROUND_PATH = buildPathTiles(PATH);
-const AIR = buildPathTiles(AIR_PATH);
+const pathCache = new Map();
+function pathsFor(map) {
+  let p = pathCache.get(map.key);
+  if (!p) {
+    const ground = buildPathTiles(map.path);
+    const air = buildPathTiles(map.air);
+    p = { ground, air, groundLen: pathLength(ground), airLen: pathLength(air) };
+    pathCache.set(map.key, p);
+  }
+  return p;
+}
+const activePath = () => pathsFor(MAP.current);
+const mapOf = g => (g && g.map) || MAP.current;
+
 
 function pathLength(pts) {
   let total = 0;
@@ -45,8 +57,7 @@ function pointAt(pts, dist) {
   return { x: last.x, y: last.y };
 }
 
-const GROUND_LEN = pathLength(GROUND_PATH);
-const AIR_LEN = pathLength(AIR);
+
 
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 const T = TILE * TILE;
@@ -58,6 +69,9 @@ export class Game {
     // nothing is ever charged (sums stay normal so leaderboards stay honest)
     this.godMode = !!opts.godMode;
     this.infiniteGold = !!opts.infiniteGold;
+    this.map = MAPS[opts.map] || MAP.current;
+    MAP.current = this.map;   // renderer + build checks read through this
+    this.paths = pathsFor(this.map);
     this.gold = this.mode === 'coop' ? START_GOLD_COOP : START_GOLD_VERSUS;
     this.lives = START_LIVES;
     this.wave = 0;
@@ -213,7 +227,8 @@ export class Game {
     const def = ENEMIES[type];
     if (!def) return;
     const flying = !!def.flying;
-    const pts = flying ? AIR : GROUND_PATH;
+    const { ground, air, groundLen, airLen } = this.paths;
+    const pts = flying ? air : ground;
     const scale = this.waveHpScale || 1;
     const hp = Math.round(def.hp * (this.wave > 1 ? 1 + (this.wave - 1) * 0.066 : 1) * scale);
     const e = new Enemy({
@@ -224,7 +239,7 @@ export class Game {
       baseSpeed: def.speed * TILE * 0.62,
       size: def.size, color: def.color, name: def.name,
       x: pts[0].x, y: pts[0].y,
-      pathLen: flying ? AIR_LEN : GROUND_LEN,
+      pathLen: flying ? airLen : groundLen,
       boss: !!def.boss
     });
     this.enemies.push(e);
@@ -322,7 +337,8 @@ export class Game {
 
       const speed = e.speed * (1 - e.slowAmt) * (1 - (this.charm('hourglass').slowAll || 0));
       e.dist += speed * dt;
-      const pts = e.flying ? AIR : GROUND_PATH;
+      const { ground, air } = this.paths;
+      const pts = e.flying ? air : ground;
       const pos = pointAt(pts, e.dist);
       e.x = pos.x; e.y = pos.y;
 
@@ -518,7 +534,7 @@ export class Game {
           hp, maxHp: hp, speed: e.speed * 1.15, armor: 0,
           baseSpeed: e.speed * 1.15,
           size: 8, color: '#ff8fa3', name: 'Spawnling', x: e.x, y: e.y,
-          pathLen: GROUND_LEN
+          pathLen: this.paths.groundLen
         });
         this.enemies.push(mini);
       }
@@ -565,7 +581,7 @@ export class Game {
   // A serialisable picture of the run, complete enough to resume mid-wave.
   serialize() {
     return {
-      v: 1, mode: this.mode, startedAt: this.startedAt || Date.now(),
+      v: 1, mode: this.mode, map: this.map.key, startedAt: this.startedAt || Date.now(),
       gold: this.gold, goldEarned: this.goldEarned, lives: this.lives,
       wave: this.wave, waveState: this.waveState, countdown: this.countdown,
       kills: this.kills, leaks: this.leaks, time: this.time,
@@ -575,7 +591,7 @@ export class Game {
   }
 
   static fromSave(data) {
-    const g = new Game({ mode: data.mode });
+    const g = new Game({ mode: data.mode, map: data.map || MAP.current.key });
     g.gold = data.gold; g.goldEarned = data.goldEarned ?? 0; g.lives = data.lives;
     g.wave = data.wave ?? 0; g.waveState = data.waveState === 'running' ? 'prep' : (data.waveState || 'prep');
     g.countdown = data.waveState === 'running' ? 16 : (data.countdown ?? 16);
@@ -609,6 +625,10 @@ export class Game {
 
 function mode_(m) { return m === 'coop' ? 'coop' : m === 'versus' ? 'versus' : 'solo'; }
 
-function posAlongPath(flying, dist) { return pointAt(flying ? AIR : GROUND_PATH, dist); }
+function posAlongPath(flying, dist) {
+  const { ground, air } = activePath();
+  return pointAt(flying ? air : ground, dist);
+}
+function groundPath() { return activePath().ground; }
 
-export { GROUND_PATH, AIR, GROUND_LEN, COLS, ROWS, PATH_TILES, TILE, RAID_SENDERS, posAlongPath, pointAt };
+export { COLS, ROWS, PATH_TILES, TILE, RAID_SENDERS, posAlongPath, pointAt, groundPath };
