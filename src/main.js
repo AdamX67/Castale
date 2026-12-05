@@ -55,9 +55,10 @@ function boot() {
       ? createRoom() : null;
   });
 
-  wireAccount();
-  wireAdmin();
-  wireCheats();
+  // a failure inside one of these must not leave every button unwired
+  for (const wire of [wireAccount, wireAdmin, wireCheats]) {
+    try { wire(); } catch (err) { console.error('[castale] wiring failed', err); }
+  }
   // the admin gate resolves asynchronously once the session loads
   document.addEventListener('castale:admin', e => {
     state.isAdmin = !!e.detail;
@@ -120,6 +121,7 @@ async function reportWave(wave) {
 
 // ================================================================ cheats
 function applyCheats() {
+  // runs during boot, long before a game exists — never assume state.game
   const g = state.game;
   if (g) {
     g.godMode = !!state.cheats.godMode;
@@ -128,13 +130,15 @@ function applyCheats() {
   }
   const bar = $('adminCheats');
   if (bar) {
-    bar.classList.toggle('hidden', !state.isAdmin || !state.game);
-    $('cheatGold').classList.toggle('on', !!state.cheats.infiniteGold);
-    $('cheatGod').classList.toggle('on', !!state.cheats.godMode);
-    // repaint the readout immediately either way, so toggling off restores the number
-    $('hudGold').textContent = state.cheats.infiniteGold ? '∞' : Math.floor(g.gold);
+    bar.classList.toggle('hidden', !state.isAdmin || !g);
+    if (g) {
+      $('cheatGold').classList.toggle('on', !!state.cheats.infiniteGold);
+      $('cheatGod').classList.toggle('on', !!state.cheats.godMode);
+      // repaint immediately either way, so toggling off restores the real number
+      $('hudGold').textContent = state.cheats.infiniteGold ? '∞' : Math.floor(g.gold);
+    }
   }
-  renderShop();
+  if (g) renderShop();
 }
 
 function wireCheats() {
