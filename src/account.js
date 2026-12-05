@@ -119,7 +119,16 @@ export const account = {
       const configured = import.meta.env?.VITE_AUTH_REDIRECT;
       const redirectTo = configured || (location.origin + location.pathname);
       const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
-      if (error) return { ok: false, error: error.message };
+      if (error) {
+        // the provider's own wording ("email rate limit exceeded") reads like a
+        // bug to a player; say what they can actually do about it
+        const msg = error.message || '';
+        if (/rate limit|too many/i.test(msg))
+          return { ok: false, error: 'Too many reset mails just now — wait an hour and try again.' };
+        if (/(invalid|unable to validate).*(email|address)|(email|address).*(invalid|not valid)/i.test(msg))
+          return { ok: false, error: "That address isn't one this account uses. Check the spelling." };
+        return { ok: false, error: msg };
+      }
       return { ok: true };
     } catch (e) {
       return { ok: false, error: e.message || 'Could not send the reset mail' };
