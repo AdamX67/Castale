@@ -31,6 +31,15 @@ The build bar is the busiest part of the HUD, so it adapts rather than shrinking
   The waiting room labels which one you're in, and private rooms carry a `private` badge wherever they appear.
 - `castale_list_rooms()` is a security-definer RPC that only ever returns public lobby rooms, so private codes can't be enumerated even if a client queries the table directly.
 
+### Admin panel
+
+Signing in as an allow-listed email (currently **adamle11046@gmail.com**) reveals a `⚙ ADMIN` button in the in-game top bar.
+
+- **Gate:** the list lives in `castale_admins`, a table with no RLS policies and no grants to `anon`/`authenticated` — only security-definer functions can read it. Every admin RPC calls `castale_require_admin()`, which raises `not_authorised` unless `auth.jwt() ->> 'email'` matches. Hiding the button is cosmetic; the database is the real gate.
+- **Tabs:** *Rooms* (status, privacy, player count; delete a room or purge just its chat), *Accounts* (best wave, games, grant/revoke the Rail tower, reset counters, remove a profile), *Chat* (latest 100 messages across all rooms, purge all), *Scores* (recent runs).
+- Admins can't delete their own profile, and every rendered value is HTML-escaped.
+- Add another admin with `select castale_admin_add_admin('someone@example.com');` while signed in as an existing admin.
+
 ## What's in the box
 
 **Strategy first.** Seven towers, each with three upgrade levels and a distinct job:
