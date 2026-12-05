@@ -14,44 +14,61 @@
 
 <!-- ===================== LOBBY ===================== -->
 <section id="screen-lobby" class="screen active">
+  <div class="lobbyBg" aria-hidden="true">
+    <div class="bgGrid"></div>
+    <div class="bgGlow a"></div>
+    <div class="bgGlow b"></div>
+    <div class="bgVignette"></div>
+  </div>
+
   <div class="lobbyShell">
-    <header class="lobbyHead">
-      <div class="mark">🏰</div>
-      <div>
-        <h1>CASTALE</h1>
-        <p class="tagline">STRATEGY TOWER DEFENCE · CO-OP &amp; VERSUS · LIVE CHAT</p>
+    <header class="hero">
+      <div class="heroTop">
+        <div class="brand">
+          <div class="mark">🏰</div>
+          <div class="brandText">
+            <h1>CASTALE</h1>
+            <p class="tagline">HOLD THE KEEP · BREAK THE SIEGE</p>
+          </div>
+        </div>
+        <button id="accountChip" class="accountChip">
+          <span class="acAvatar" id="acAvatar">?</span>
+          <span class="acText">
+            <b id="acName">Sign in</b>
+            <small id="acSub">save progress to Supabase</small>
+          </span>
+        </button>
       </div>
-      <button id="accountChip" class="accountChip">
-        <span class="acAvatar" id="acAvatar">?</span>
-        <span class="acText">
-          <b id="acName">Sign in</b>
-          <small id="acSub">save progress to Supabase</small>
-        </span>
-      </button>
+
+      <div class="heroBody">
+        <p class="kicker">STRATEGY TOWER DEFENCE · CO-OP &amp; VERSUS · LIVE CHAT</p>
+        <h2 class="heroTitle">Build the line.<br /><span>Hold the wave.</span></h2>
+        <p class="heroSub">
+          Seven towers, twenty-five waves, one keep to defend. Play solo, or open a room
+          and share a five-letter code.
+        </p>
+        <div class="heroBtns">
+          <button id="btnSolo" class="btn primary heroBtn">▶ PLAY SOLO</button>
+          <button id="btnMulti" class="btn heroBtn">CREATE / JOIN ROOM</button>
+        </div>
+        <div class="heroStats">
+          <div class="hStat"><span>BEST WAVE</span><b id="heroBest">0</b></div>
+          <div class="hStat"><span>WAVES</span><b id="heroWaves">25</b></div>
+          <div class="hStat"><span>TOWERS</span><b id="heroTowers">7</b></div>
+          <div class="hStat"><span>LIVE ROOMS</span><b id="heroRooms">0</b></div>
+        </div>
+      </div>
     </header>
 
     <div class="lobbyGrid">
-      <div class="panel">
+      <div class="panel setupPanel" id="setupPanel">
+        <div class="panelHead">
+          <h3>Set up a run</h3>
+          <span class="miniNote">MULTIPLAYER</span>
+        </div>
+
         <label class="lbl">Callsign</label>
         <input id="nameInput" class="input" maxlength="16" placeholder="AdamX0228" autocomplete="off" />
-
-        <label class="lbl">Room privacy</label>
-        <div class="privacyPick">
-          <label class="privacyOpt">
-            <input type="radio" name="privacy" value="public" checked />
-            <span class="privacyCard">
-              <b>PUBLIC</b>
-              <small>Listed in open rooms — anyone with the code or list can join.</small>
-            </span>
-          </label>
-          <label class="privacyOpt">
-            <input type="radio" name="privacy" value="private" />
-            <span class="privacyCard">
-              <b>PRIVATE</b>
-              <small>Hidden from the list. Only people you send the invite link to.</small>
-            </span>
-          </label>
-        </div>
 
         <label class="lbl">Mode</label>
         <div class="modePick">
@@ -71,35 +88,56 @@
           </label>
         </div>
 
-        <div class="lobbyActions">
-          <button id="btnSolo" class="btn">Practice solo</button>
-          <button id="btnCreate" class="btn primary">Create room</button>
+        <label class="lbl">Room privacy</label>
+        <div class="privacyPick">
+          <label class="privacyOpt">
+            <input type="radio" name="privacy" value="public" checked />
+            <span class="privacyCard">
+              <b>PUBLIC</b>
+              <small>Listed in open rooms.</small>
+            </span>
+          </label>
+          <label class="privacyOpt">
+            <input type="radio" name="privacy" value="private" />
+            <span class="privacyCard">
+              <b>PRIVATE</b>
+              <small>Invite link only.</small>
+            </span>
+          </label>
         </div>
 
+        <button id="btnCreate" class="btn primary wide createBtn">CREATE ROOM</button>
+
+        <div class="orRule"><span>or join with a code</span></div>
         <div class="joinRow">
           <input id="joinCode" class="input code" maxlength="5" placeholder="CODE" />
-          <button id="btnJoin" class="btn">Join</button>
+          <button id="btnJoin" class="btn">JOIN</button>
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panelHead">
-          <h3>Open rooms</h3>
-          <button class="btn tiny" onclick="location.reload()">Refresh</button>
+      <div class="lobbyRight">
+        <div class="panel">
+          <div class="panelHead">
+            <h3>Open rooms</h3>
+            <button class="btn tiny" id="btnRefresh">Refresh</button>
+          </div>
+          <div id="roomList" class="roomList"><div class="muted">Loading…</div></div>
         </div>
-        <div id="roomList" class="roomList"><div class="muted">Loading…</div></div>
-        <div class="howto">
+
+        <div class="panel howto">
           <h4>Briefing</h4>
           <ul>
             <li>Pick a tower from the dock, click an empty cell to place it.</li>
             <li>Click a built tower to upgrade (3 levels) or sell.</li>
             <li>Launch waves early for bonus gold; bank gold for interest.</li>
             <li>Armour shrugs off Spark — bring <b>Blast</b>, <b>Tox</b> or <b>Rail</b>.</li>
+            <li>Buy <b>charms</b> in the shop to change how a run plays.</li>
             <li>Chat: <kbd>Enter</kbd> in game, quick-chips included.</li>
           </ul>
         </div>
       </div>
     </div>
+
     <p class="credit">MULTIPLAYER VIA SUPABASE REALTIME · SHARE THE 5-LETTER CODE</p>
     <button id="chatFabLobby" class="chatFab lobby" aria-label="Open chat">
       💬<span class="badge hidden" id="chatBadgeLobby">0</span>
