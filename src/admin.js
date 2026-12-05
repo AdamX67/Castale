@@ -195,6 +195,9 @@ export function wireAdmin() {
     const who = account?.user?.email || '';
     $('adminWho').textContent = who;
     const ok = account?.isSignedIn ? await isAdmin() : false;
+    // lets the game show the admin cheat bar; the RPCs stay server-gated
+    window.castaleIsAdmin = ok;
+    document.dispatchEvent(new CustomEvent('castale:admin', { detail: ok }));
     // the button is only a hint — every RPC re-checks server-side
     btn.classList.toggle('hidden', !ok);
     return ok;
