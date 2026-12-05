@@ -232,6 +232,22 @@ Sign in from the lobby chip with a **nickname + 4-digit PIN** — the same nickn
 
 **Badges** are earned, never bought, and the equipped one rides beside your name in the HUD, the leaderboard and chat: Rookie, First Boss Slain, Shatter Master (25 SHATTERs in a run), Map Architect (publish a map) and Wave 20 Legend.
 
+### Signing in as an administrator
+
+Admin is an **email**, not a nickname. `castale_admins` lists the allow-listed addresses (`adamle11046@gmail.com` is the owner row), and every admin RPC re-checks `auth.jwt() ->> 'email'` inside `castale_require_admin()`. So the way in is the ordinary **email + password** form: sign in with an allow-listed address and the `ADMIN` button appears. The lobby's nickname + PIN login is a separate, lightweight identity for playing — it can never become an admin, because a 3–15 character nickname cannot match an email and the PIN check runs in Postgres on `sha256(nickname:pin)`.
+
+Hiding the button is only cosmetic. Someone with the URL and no allow-listed session gets `not_authorised` from the database.
+
+### Forgot password
+
+The **Forgot password?** link under the sign-in button is a real Supabase recovery flow, not a local check:
+
+1. `resetPasswordForEmail(email, { redirectTo })` mails a one-time link. The target is `VITE_AUTH_REDIRECT` when set, otherwise the current page — Supabase only honours an origin on the project's redirect allow-list.
+2. The link lands back on the app with `#access_token=…&type=recovery`. The auth client consumes it during init and fires `PASSWORD_RECOVERY`, which `account.js` turns into a `castale:recovery` event.
+3. That opens **SET A NEW PASSWORD** (`#recoverModal`), which checks length and that both fields match, then calls `updateUser({ password })`. Identity was proven by the token, so nothing is trusted from the form except the new password.
+
+A link that cannot be used — expired, already redeemed, or malformed — arrives as `#error_code=otp_expired` instead of a token, so no `PASSWORD_RECOVERY` ever fires. `account._readLinkError()` reads only the *error*, opens the sign-in sheet and says the link expired rather than leaving the player on a page that silently did nothing. Handing the token over is still the auth client's job; this code never parses it.
+
 ## Leaderboard & anti-cheat
 
 Every result leaves the game through a server-side function; the browser has no write access to `castale_scores` at all.
@@ -288,6 +304,8 @@ A few invariants the code now relies on, because breaking them produced bugs tha
 - **One simulator.** In co-op only the host ticks the engine; a guest's board mirrors the host's. A versus guest still simulates its own side. Leaving a room clears the guest seat, so the next solo run is not a mirror of a host that no longer exists.
 - **Saved runs are repaired, not trusted.** `Game.fromSave()` coerces every number, clamps lives to at least 1 and gold to at least 0, ignores towers with unknown types / duplicate or out-of-bounds tiles, and survives a save that is missing half its fields.
 - **Persisted state is rebuilt.** `meta` and the settings in `localStorage` are revalidated on load: unknown skins fall back to neon, unearned badges are unequipped, `owned` is a list of real skin keys, and gems are never negative.
+- **A dead reset link is a state, not a no-op.** Supabase delivers a failure as `#error_code=…` and fires no `PASSWORD_RECOVERY`, so the page has to notice the error itself and say so; otherwise the player lands on a lobby with no explanation. Never parse the token to do this — only the error.
+- **No credential in the bundle.** The shipped JS is public. Admin authority lives in Postgres (`castale_require_admin()`), and password recovery goes through Supabase's mailed token — there is no client-side secret or "decoy" gate anywhere.
 - **`Number(null)` is 0.** Any "remembered setting" read checks for an unset key before converting, or a first-time player silently starts at zero.
 
 ## Architecture
