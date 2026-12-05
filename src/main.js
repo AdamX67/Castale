@@ -391,7 +391,7 @@ function wireAccount() {
     $('authForm').classList.toggle('hidden', signed);
     $('authProfile').classList.toggle('hidden', !signed);
     if (signed) {
-      $('authTitle').textContent = 'ACCOUNT';
+      $('accountTitle').textContent = 'ACCOUNT';
       $('pfAvatar').textContent = (name[0] || '?').toUpperCase();
       $('pfName').textContent = name;
       $('pfEmail').textContent = account.user?.email || '';
@@ -413,7 +413,7 @@ function wireAccount() {
         $('nameInput').value = name;
       }
     } else {
-      $('authTitle').textContent = state.authMode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
+      $('accountTitle').textContent = state.authMode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
     }
   };
 
@@ -422,6 +422,66 @@ function wireAccount() {
 
   chip.onclick = () => { modal.classList.remove('hidden'); paint(); };
   $('authClose').onclick = () => modal.classList.add('hidden');
+
+  // ---- password recovery lander -------------------------------------------
+  const rec = $('recoverModal');
+  const recErr = msg => {
+    const box = $('recoverError');
+    box.textContent = msg || '';
+    box.classList.toggle('hidden', !msg);
+  };
+  const openRecovery = () => {
+    if (!rec) return;
+    modal.classList.add('hidden');
+    rec.classList.remove('hidden');
+    recErr('');
+    $('recoverPass').value = '';
+    $('recoverPass2').value = '';
+    setTimeout(() => { try { $('recoverPass').focus(); } catch {} }, 80);
+  };
+  $('recoverClose')?.addEventListener('click', () => rec.classList.add('hidden'));
+  rec?.addEventListener('click', e => { if (e.target === rec) rec.classList.add('hidden'); });
+  $('recoverSubmit')?.addEventListener('click', async () => {
+    const a = $('recoverPass').value, b = $('recoverPass2').value;
+    if (a.length < 6) return recErr('Password needs at least 6 characters');
+    if (a !== b) return recErr('The two passwords do not match');
+    $('recoverSubmit').disabled = true;
+    $('recoverSubmit').textContent = 'SAVING…';
+    const res = await account.completeReset(a);
+    $('recoverSubmit').disabled = false;
+    $('recoverSubmit').textContent = 'SAVE PASSWORD';
+    if (!res.ok) return recErr(res.error);
+    rec.classList.add('hidden');
+    toast('Password updated — you are signed in');
+    paint();
+  });
+  // declared before the recovery wiring: maybeRecovery() runs synchronously
+  // below, and a `const` is not initialised until its line is reached
+  const showError = msg => {
+    const box = $('authError');
+    box.textContent = msg;
+    box.classList.remove('hidden');
+  };
+
+  // a recovery link signs the user in but leaves them here until they choose;
+  // a link that failed (expired / already used) explains itself instead
+  const maybeRecovery = () => {
+    if (account.linkError) {
+      modal.classList.remove('hidden');
+      showError(account.linkError);
+      account.linkError = '';
+      const h = String(location.hash || '');
+      if (h.includes('error')) {
+        try { history.replaceState(history.state, '', location.pathname + location.search); } catch {}
+      }
+      return;
+    }
+    if (account.recoveryPending) openRecovery();
+  };
+  maybeRecovery();
+  // Supabase fires PASSWORD_RECOVERY slightly after init on some browsers
+  setTimeout(maybeRecovery, 600);
+  document.addEventListener('castale:recovery', maybeRecovery);
   modal.onclick = e => { if (e.target.id === 'accountModal') modal.classList.add('hidden'); };
 
   const setMode = mode => {
@@ -430,18 +490,12 @@ function wireAccount() {
     $('tabSignUp').classList.toggle('active', mode === 'signup');
     $('signUpFields').classList.toggle('hidden', mode !== 'signup');
     $('authSubmit').textContent = mode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
-    $('authTitle').textContent = mode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
+    $('accountTitle').textContent = mode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
     $('authPass').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
     $('authError').classList.add('hidden');
   };
   $('tabSignIn').onclick = () => setMode('signin');
   $('tabSignUp').onclick = () => setMode('signup');
-
-  const showError = msg => {
-    const box = $('authError');
-    box.textContent = msg;
-    box.classList.remove('hidden');
-  };
 
   const submit = async () => {
     const email = $('authEmail').value.trim();
@@ -490,6 +544,20 @@ function wireAccount() {
   };
 
   $('authSubmit').onclick = submit;
+
+  // Password recovery is a real flow: Supabase mails a link back to this page
+  // and the recovery token is what proves identity. Nothing here is a bypass.
+  $('authForgot').onclick = async () => {
+    const email = $('authEmail').value.trim();
+    if (!email) { showError('Enter your email above, then press "Forgot password?"'); $('authEmail').focus(); return; }
+    $('authForgot').disabled = true;
+    $('authForgot').textContent = 'Sending…';
+    const res = await account.requestPasswordReset(email);
+    $('authForgot').disabled = false;
+    $('authForgot').textContent = 'Forgot password?';
+    if (!res.ok) return showError(res.error);
+    showError('Reset link sent to ' + email + ' — open it to choose a new password.');
+  };
   ['authEmail', 'authPass', 'authName'].forEach(id => {
     $(id).addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
   });

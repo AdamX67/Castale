@@ -405,7 +405,7 @@
 <div id="accountModal" class="overlay hidden">
   <div class="sheet authSheet">
     <header class="sheetHead">
-      <h3 id="legacyAuthTitle">SIGN IN</h3>
+      <h3 id="accountTitle">SIGN IN</h3>
       <button id="authClose" class="iconBtn">✕</button>
     </header>
 
@@ -426,6 +426,7 @@
       </div>
 
       <button id="authSubmit" class="btn primary wide">SIGN IN</button>
+      <button id="authForgot" type="button" class="linkBtn">Forgot password?</button>
       <p class="muted small center">Progress (best wave, Rail unlock, games played) is stored in Supabase.</p>
     </div>
     <p id="authError" class="authError hidden"></p>
@@ -522,6 +523,23 @@
     <input id="musicVol" class="range" type="range" min="0" max="100" step="5" value="45" />
 
     <p class="muted small">Music is generated live with the same synth as the sound effects, so there is nothing to download. Press <kbd>N</kbd> to toggle it, <kbd>M</kbd> for effects.</p>
+  </div>
+</div>
+
+<!-- ================= PASSWORD RECOVERY ================= -->
+<div id="recoverModal" class="overlay hidden">
+  <div class="sheet authSheet" role="dialog" aria-label="Set a new password">
+    <header class="sheetHead">
+      <h3>SET A NEW PASSWORD</h3>
+      <button id="recoverClose" class="iconBtn">✕</button>
+    </header>
+    <p class="muted small">You followed a reset link, so your identity is already verified. Choose a new password for this account.</p>
+    <label class="lbl" for="recoverPass">New password</label>
+    <input id="recoverPass" class="input" type="password" autocomplete="new-password" placeholder="At least 6 characters" />
+    <label class="lbl" for="recoverPass2">Repeat it</label>
+    <input id="recoverPass2" class="input" type="password" autocomplete="new-password" placeholder="Same again" />
+    <button id="recoverSubmit" class="btn primary wide">SAVE PASSWORD</button>
+    <p id="recoverError" class="formError"></p>
   </div>
 </div>
 

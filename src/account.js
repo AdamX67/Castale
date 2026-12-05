@@ -9,16 +9,48 @@ export const account = {
   profile: null,
   onChange: () => {},
   _sub: null,
+  /** set when the page was opened from a reset link that could not be used */
+  linkError: '',
+
+  // Supabase turns `#access_token=…&type=recovery` (or a PKCE `?code=…`) into
+  // a session exactly once, on init, so the auth client must exist before the
+  // first `getSession()`. Reading the URL ourselves only reports *why* a link
+  // failed — the token itself is never parsed here.
+  _readLinkError() {
+    try {
+      const h = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+      if (h.get('error') || h.get('error_description')) {
+        const code = h.get('error_code');
+        if (code === 'otp_expired' || /expired/i.test(h.get('error_description') || ''))
+          return 'That reset link has expired. Press "Forgot password?" to get a fresh one.';
+        return h.get('error_description')?.replace(/\+/g, ' ') || 'That sign-in link could not be used.';
+      }
+      const q = new URLSearchParams(String(location.search || ''));
+      if (q.get('error') || q.get('error_description'))
+        return 'That sign-in link could not be used. Try again.';
+    } catch { /* offline */ }
+    return '';
+  },
 
   async init() {
+    this.linkError = this._readLinkError();
     try {
       const { data } = await supabase.auth.getSession();
       this.user = data?.session?.user || null;
       if (this.user) await this.loadProfile();
     } catch { /* offline */ }
+    if (this.linkError) {
+      try { document.dispatchEvent(new CustomEvent('castale:recovery')); } catch {}
+    }
 
     try {
-      const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
+        if (event === 'PASSWORD_RECOVERY') {
+          this._recovery = true;
+          // let the UI open the "choose a new password" screen
+          try { document.dispatchEvent(new CustomEvent('castale:recovery')); } catch {}
+        }
+        if (event === 'SIGNED_OUT') this._recovery = false;
         this.user = session?.user || null;
         if (this.user) await this.loadProfile();
         else this.profile = null;
@@ -74,6 +106,43 @@ export const account = {
     this.onChange(this.user);
     return this.user;
   },
+
+  // Password recovery. Supabase mails a link back to this page with a
+  // `type=recovery` token; onAuthStateChange fires PASSWORD_RECOVERY when the
+  // user lands on it, and completeReset() sets the new password there.
+  async requestPasswordReset(email) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email || '')) return { ok: false, error: 'Enter a valid email first' };
+    try {
+      // Supabase only honours a redirect that is on the project's allow-list.
+      // This is the default target; override it with VITE_AUTH_REDIRECT when
+      // the app is hosted somewhere new (a preview URL, a custom domain).
+      const configured = import.meta.env?.VITE_AUTH_REDIRECT;
+      const redirectTo = configured || (location.origin + location.pathname);
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+      if (error) return { ok: false, error: error.message };
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e.message || 'Could not send the reset mail' };
+    }
+  },
+
+  // called from the recovery screen; the recovery token is already the session
+  async completeReset(password) {
+    if (!password || password.length < 6) return { ok: false, error: 'Password needs at least 6 characters' };
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) return { ok: false, error: error.message };
+      this.user = (await supabase.auth.getUser()).data?.user || this.user;
+      await this.loadProfile();
+      this.onChange(this.user);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e.message || 'Could not set the password' };
+    }
+  },
+
+  // true when the page was opened from a recovery link
+  get recoveryPending() { return !!this._recovery; },
 
   async signOut() {
     try { await supabase.auth.signOut(); } catch {}
