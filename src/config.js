@@ -39,7 +39,7 @@ export const isBuildable = (x, y) =>
 export const TOWERS = {
   spark: {
     name: 'Spark', cost: 30, glyph: '⚡', tech: 'tesla', color: '#7fd6f0',
-    desc: 'Fast single-target arcs. Cheap enough to line every corner.',
+    desc: 'Fast single-target arcs. Cheap enough to line every corner.', sub: 'Single target',
     air: true, ground: true,
     levels: [
       { dmg: 7, rate: 1.9, range: 3.1, pierce: 0 },
@@ -49,7 +49,7 @@ export const TOWERS = {
   },
   blast: {
     name: 'Blast', cost: 80, glyph: '💥', tech: 'cannon', color: '#ffb066',
-    desc: 'Splash shells over an area. Ground only — cover it against air.',
+    desc: 'Splash shells over an area. Ground only — cover it against air.', sub: 'Splash · ground',
     splash: 1.1, air: false, ground: true,
     levels: [
       { dmg: 28, rate: 0.6, range: 3.0, pierce: 0 },
@@ -59,7 +59,7 @@ export const TOWERS = {
   },
   cryo: {
     name: 'Cryo', cost: 50, glyph: '✳️', tech: 'frost', color: '#8fd0ff',
-    desc: 'Chills every enemy it touches, stacking with anything nearby.',
+    desc: 'Chills every enemy it touches, stacking with anything nearby.', sub: 'Slows enemies',
     slow: 0.42, slowTime: 1.7, air: true, ground: true,
     levels: [
       { dmg: 5, rate: 1.0, range: 2.8, pierce: 0 },
@@ -69,7 +69,7 @@ export const TOWERS = {
   },
   rail: {
     name: 'Rail', cost: 120, glyph: '⌁', tech: 'sniper', color: '#ff9ad5',
-    desc: 'Long-range railgun. Ignores armour entirely. Prioritise heavies.',
+    desc: 'Long-range railgun. Ignores armour entirely. Prioritise heavies.', sub: 'Armour pierce',
     pierceAll: true, air: true, ground: true,
     levels: [
       { dmg: 58, rate: 0.42, range: 6.2, pierce: 99 },
@@ -79,7 +79,7 @@ export const TOWERS = {
   },
   chain: {
     name: 'Chain', cost: 100, glyph: '➰', tech: 'tesla2', color: '#b98cff',
-    desc: 'Lightning that hops between four targets. Ideal vs swarms.',
+    desc: 'Lightning that hops between four targets. Ideal vs swarms.', sub: 'Hits 4 targets',
     chain: 4, air: true, ground: true,
     levels: [
       { dmg: 16, rate: 1.1, range: 2.6, pierce: 0 },
@@ -89,7 +89,7 @@ export const TOWERS = {
   },
   tox: {
     name: 'Tox', cost: 70, glyph: '☣️', tech: 'venom', color: '#a3e635',
-    desc: 'Poison damage over time. Poison ignores armour completely.',
+    desc: 'Poison damage over time. Poison ignores armour completely.', sub: 'Poison over time',
     dot: 10, dotTime: 3.0, air: true, ground: true,
     levels: [
       { dmg: 4, rate: 0.8, range: 2.7, pierce: 0, dot: 10 },
@@ -99,7 +99,7 @@ export const TOWERS = {
   },
   buff: {
     name: 'Buff', cost: 90, glyph: '📡', tech: 'beacon', color: '#f472b6',
-    desc: 'Support relay. Boosts damage and range of towers in its field.',
+    desc: 'Support relay. Boosts damage and range of towers in its field.', sub: 'Buffs nearby',
     support: { dmg: 0.22, range: 0.14, radius: 2.5 }, air: true, ground: true,
     levels: [
       { dmg: 0, rate: 0, range: 2.5, pierce: 0 },

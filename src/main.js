@@ -721,6 +721,7 @@ function renderShop() {
         <span class="tkey">${i + 1}</span>
         <span class="tsprite" style="background-image:url('${img}')"></span>
         <span class="tname">${locked ? 'LOCKED' : escapeHtml(def.name)}</span>
+        <span class="tsub">${locked ? 'REACH WAVE 8' : escapeHtml(def.sub || '')}</span>
         <span class="tinfo"><span class="tc">${locked ? 'WAVE 8' : def.cost + 'G'}</span></span>
         ${locked ? '<span class="lockIc"></span>' : ''}`;
       card.onclick = () => {
@@ -744,6 +745,7 @@ function renderShop() {
       const img = buttonDataURL(def.name, { locked, w: 190, h: 54 });
       tile.innerHTML = `<span class="tileSprite" style="background-image:url('${img}')"></span>
         <span class="tileName">${escapeHtml(def.name)} <b>${locked ? 'LOCKED' : def.cost + 'G'}</b></span>
+        <span class="tileSub">${locked ? 'Locked' : escapeHtml(def.sub || '')}</span>
         <small>${locked ? 'Locked — survive to wave 8 to unlock.' : def.desc}</small>`;
       tile.onclick = () => {
         if (locked) return toast('RAIL unlocks at wave 8');
