@@ -112,13 +112,47 @@ function bloom(canvas, blur = 8, alpha = 0.9) {
 const TOWER_TYPES = ['spark', 'cryo', 'blast', 'rail'];
 const towerCache = new Map();
 
-export function towerSprites(type, level = 0) {
-  const key = `${type}-${level}`;
+// ---- cosmetics ---------------------------------------------------------------
+// A skin tints the finished sprites instead of re-drawing them, which keeps
+// every art change in one place and costs one canvas pass per skin+type+level.
+export const SKIN_TINTS = {
+  neon:   { color: null,      mode: 'source-atop', alpha: 0 },
+  gold:   { color: '#ffcf7a', mode: 'overlay',     alpha: 0.55 },
+  dragon: { color: '#34d399', mode: 'overlay',     alpha: 0.50 },
+  void:   { color: '#a78bfa', mode: 'overlay',     alpha: 0.52 }
+};
+
+function tintCanvas(src, tint) {
+  if (!tint || !tint.color || !tint.alpha) return src;
+  const c = surface(src.width, src.height);
+  const x = ctx2d(c);
+  x.drawImage(src, 0, 0);
+  x.globalCompositeOperation = tint.mode;
+  x.globalAlpha = tint.alpha;
+  x.fillStyle = tint.color;
+  x.fillRect(0, 0, c.width, c.height);
+  // a second pass in source-atop keeps the glow inside the sprite silhouette
+  x.globalCompositeOperation = 'source-atop';
+  x.globalAlpha = tint.alpha * 0.35;
+  x.fillStyle = tint.color;
+  x.fillRect(0, 0, c.width, c.height);
+  x.globalAlpha = 1;
+  x.globalCompositeOperation = 'source-over';
+  return c;
+}
+
+let activeSkin = 'neon';
+export function setTowerSkin(skin) { activeSkin = SKIN_TINTS[skin] ? skin : 'neon'; }
+export function getTowerSkin() { return activeSkin; }
+
+export function towerSprites(type, level = 0, skin = activeSkin) {
+  const key = skin === 'neon' ? `${type}-${level}` : `${type}-${level}-${skin}`;
   if (towerCache.has(key)) return towerCache.get(key);
   if (!hasDOM()) return null;
+  const tint = SKIN_TINTS[skin] || SKIN_TINTS.neon;
   const set = {
-    platform: buildPlatform(type, level),
-    turret: buildTurret(type, level),
+    platform: tintCanvas(buildPlatform(type, level), tint),
+    turret: tintCanvas(buildTurret(type, level), tint),
     halo: null
   };
   set.platformHalo = bloom(set.platform, 9, 0.5);

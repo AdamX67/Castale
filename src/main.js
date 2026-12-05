@@ -2,6 +2,10 @@ import './style.css';
 import { Game, posAlongPath } from './game/engine.js';
 import { Renderer } from './game/render.js';
 import { sfx } from './audio.js';
+import { meta, SKINS } from './meta.js';
+import { setTowerSkin } from './sprites/atlas.js';
+import { runTracker } from './anticheat.js';
+import { initMetaUI, paintRival, loadBoard as loadMetaBoard, badgeMarkup } from './metaUI.js';
 import { TOWERS, TOWER_ORDER, TOWER_ALIASES, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, chooseMapForScreen, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
@@ -732,6 +736,7 @@ function beginGame(restored = null) {
   state.uiPaused = false;
   state._overShown = false;
   state.buildType = 'spark';
+  runTracker.begin(meta.state.nickname || state.name || 'guest');
   showScreen('screen-game');
   if (!state.renderer) {
     state.renderer = new Renderer($('board'));
@@ -764,6 +769,7 @@ function beginGame(restored = null) {
 }
 
 let _netAcc = 0, _statePollAcc = 0;
+let rivalAcc = 0;
 function loop() {
   state.raf = requestAnimationFrame(loop);
   const now = performance.now();
@@ -778,9 +784,15 @@ function loop() {
     for (let i = 0; i < steps; i++) if (!g.gameOver) g.tick(state.speed > 1 ? dt : dt);
   }
   state.score = g.kills * 10 + Math.max(0, g.wave - 1) * 120 + Math.floor(g.goldEarned);
+  runTracker.sync({
+    score: state.score, gold: g.goldEarned, wave: g.wave,
+    kills: g.kills, shatters: g.combo?.shatters || 0
+  });
   if (!state.roomCode) autosave();   // single-player runs are resumable
 
   drainCues(g);
+  rivalAcc += dt;
+  if (rivalAcc > 4) { rivalAcc = 0; paintRival(); }
   state.renderer.selected = state.selected;
   state.renderer.ghost = state.buildType ? state.hoverGhost : null;
   state.renderer.draw(g, dt);
@@ -995,6 +1007,11 @@ function renderHud(force, dt = 0) {
   const maxLives = g.startLives || g.diff?.lives || 20;
   $('lifeFill').style.width = Math.max(0, Math.min(100, (g.lives / maxLives) * 100)) + '%';
   $('hudScore').textContent = state.score.toLocaleString();
+  const nameEl = $('hudName');
+  if (nameEl) {
+    const b = meta.badgeDef;
+    nameEl.innerHTML = (b ? badgeMarkup(meta.state.equipped) : '') + escapeHtml(state.name || 'WARDEN');
+  }
   if (state.score > state.best) {
     state.best = state.score;
     localStorage.setItem('castale.best', String(state.best));
@@ -1632,9 +1649,38 @@ function showGameOver(g) {
       })
       .catch(() => {});
   }
+  submitTrackedRun(g, diffKey, reachedWave);
   $('screen-over').classList.remove('hidden');
   $('screen-over').classList.add('active');
   loadBoard();
+}
+
+// Anti-cheat gate, then the server's own verification. The tracker holds the
+// authoritative numbers; the game object is only a cross-check.
+async function submitTrackedRun(g, difficulty, wave) {
+  const snap = runTracker.end();
+  const sealed = await runTracker.seal();
+  if (!sealed.ok) {
+    toast(`Run not posted — ${sealed.reason}`);
+    return null;
+  }
+  const res = await meta.submitRun({
+    difficulty,
+    wave: Math.max(1, Math.min(wave, snap.wavesCleared + 1)),
+    score: snap.score,
+    kills: snap.totalKills,
+    shatters: snap.shatters,
+    durationSec: snap.durationSec
+  });
+  if (!res.ok) {
+    toast(res.error === 'Sign in to post a score' ? 'Sign in to post to the leaderboard' : `Leaderboard: ${res.error}`);
+    return res;
+  }
+  const mark = $('goGems');
+  if (mark) mark.textContent = `+${res.gemsAwarded} ◈`;
+  toast(`+${res.gemsAwarded} gems · run verified`);
+  paintRival();
+  return res;
 }
 
 async function loadBoard() {
@@ -1747,6 +1793,10 @@ function bindGameChrome() {
     b.onmouseenter = () => { sp.style.backgroundImage = `url('${hov}')`; };
     b.onmouseleave = () => { sp.style.backgroundImage = `url('${idle}')`; };
   };
+  initMetaUI({ toast });
+  // the equipped skin re-tints the tower cache; subscribe once, then apply
+  meta.onChange(() => setTowerSkin(meta.state.skin));
+  setTowerSkin(meta.state.skin);
   paintIcon('btnPause', 'pause');
   paintIcon('btnPause2', 'pause');
 
