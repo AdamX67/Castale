@@ -265,19 +265,28 @@
   <div id="chatBackdrop" class="chatBackdrop"></div>
   <aside id="chatPanel" class="chatPanel">
     <header class="chatHead">
-      <h4>ROOM CHAT</h4>
+      <span id="chatDot" class="chatDot"></span>
+      <div class="chatHeadMeta">
+        <h4>CHAT</h4>
+        <span id="chatStatus" class="chatHeadSub">connecting…</span>
+      </div>
+      <button id="chatMute" class="chatIconBtn" title="Mute chat">🔔</button>
       <button id="chatClose" class="iconBtn">✕</button>
     </header>
     <div id="chatLog" class="chatLog"></div>
+    <button id="chatJump" class="chatJump">↓ NEW MESSAGES</button>
     <div class="quick">
       <button data-quick="Need air cover on the right!" class="chipQuick">Air cover</button>
       <button data-quick="Hold your gold — boss wave." class="chipQuick">Save gold</button>
       <button data-quick="I'll take the cryo line." class="chipQuick">Cryo line</button>
+      <button data-quick="Building here — cover me." class="chipQuick">Cover me</button>
+      <button data-quick="Upgrade the front line first." class="chipQuick">Upgrade</button>
       <button data-quick="GG! 🏰" class="chipQuick">GG</button>
     </div>
     <div class="chatInputRow">
-      <input id="chatInput" class="input" placeholder="Message the room…" maxlength="240" autocomplete="off" />
+      <input id="chatInput" class="input" placeholder="Message the room…" maxlength="240" autocomplete="off" enterkeyhint="send" />
       <button id="chatSend" class="btn primary">Send</button>
+      <span id="chatCounter" class="chatCounter">0/240</span>
     </div>
   </aside>
 

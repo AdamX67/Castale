@@ -13,6 +13,17 @@ npm run dev        # http://localhost:5173
 
 Open the page, pick a name, then choose **Practice solo**, **Create room** or join with a 5-letter code. Share the invite link (`?room=CODE`) with a friend — they land straight in your lobby.
 
+### Chat
+
+- **Status header** — a live dot plus `ROOM ABC12 · LIVE`, `RECONNECTING · <reason>`, `SOLO TRANSCRIPT` or `OFFLINE ROOM`, so you always know whether messages are actually leaving the device.
+- **Delivery states** — a sent message appears immediately, dimmed and marked `sending…`, then gains its timestamp. If delivery fails the bubble stays put, turns red with `not delivered`, and offers an inline **RETRY** instead of vanishing or being duplicated.
+- **Grouping** — messages are separated by `Today` / `Yesterday` / date dividers, and each shows its local time plus `· you` on your own.
+- **Empty state** — a short "nothing said yet" hint with the `C` shortcut, shown until the first line is posted.
+- **Unread** — the floating button badges up to `9+` while the drawer is closed, and a **↓ NEW MESSAGES** pill appears only if you're scrolled up.
+- **Mute** — the bell in the header silences the badge and persists in `localStorage`.
+- **Input** — a `0/240` counter that warns past 200, `enterkeyhint="send"` for mobile keyboards, and a 16px font on small screens to stop iOS zooming on focus.
+- **Mobile** — the drawer becomes a bottom sheet at 82dvh with a grab handle, swipeable quick chips, and safe-area padding.
+
 ### Home screen
 
 The landing page leads with the pitch rather than a form: a perspective grid backdrop with ambient glow, a hero card (`Build the line. Hold the wave.`) with **Play solo** as the primary action, and four live stats — best wave (local + account), wave count, tower count and open rooms.

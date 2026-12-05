@@ -575,10 +575,20 @@ function updateLink() {
 
 function wireNet() {
 
-  net.onChat = msg => {
-    if (msg.sender === state.name && !msg.history) return;
-    addChat(msg.sender, msg.body, false);
+  net._noteChat = msg => {
+    if (!msg) return;
+    // our own message echoed back: clear the pending bubble instead of duplicating it
+    if (msg.sender === state.name) {
+      const pending = [...($('chatLog')?.querySelectorAll('.msg.pending') || [])];
+      const hit = pending.find(r => r.querySelector('.body')?.textContent === msg.body) || pending[0];
+      if (hit) { hit.classList.remove('pending'); hit.dataset.sent = '1'; }
+      return;
+    }
+    const mention = String(msg.body || '').toLowerCase().includes(String(state.name || '\u0000').toLowerCase());
+    addChat(msg.sender, msg.body, false, { at: msg.at, id: msg.id, mention, history: msg.history });
+    refreshChatStatus();
   };
+  net.onChat = msg => net._noteChat(msg);
   net.onPresence = people => {
     state.players = people.map(p => ({ name: p.name }));
     if (document.body.dataset.screen === 'screen-wait') renderPlayers();
@@ -638,6 +648,7 @@ function wireNet() {
     if (act.type === 'startWave') g.startWave();
   };
   if (!state._chatTimer) state._chatTimer = setInterval(() => net.pollChat(), 2500);
+  refreshChatStatus();
 }
 
 // ============================================================== game screen
@@ -667,6 +678,7 @@ function beginGame(restored = null) {
   updateLink();
   showRibbon(state.mode === 'solo' ? 'SOLO RUN' : (MODES[state.mode] || '').toUpperCase());
   clearChat();
+  refreshChatStatus();
   if (state.roomCode) {
     sysChat(`Match started in room ${state.roomCode} — ${MODES[state.mode]}`);
     if (state.isHost) net.setStatus('playing');
@@ -1170,64 +1182,242 @@ function toggleShops(force) {
 }
 
 // ===================================================================== chat
-function addChat(sender, body, self) {
+const chatState = {
+  lastDay: '',
+  lastSender: '',
+  unreadFloor: 0,
+  muted: false,
+  status: 'idle'
+};
+
+function chatTime(at) {
+  if (!at) return '';
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function chatDay(at) {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return '';
+  const today = new Date();
+  const same = d.toDateString() === today.toDateString();
+  if (same) return 'Today';
+  const y = new Date(today); y.setDate(y.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function chatEmpty() {
   const log = $('chatLog');
   if (!log) return;
-  const row = el('div', 'msg' + (self ? ' self' : ''));
-  row.innerHTML = `<span class="sender">${escapeHtml(sender)}</span><span class="body">${escapeHtml(body)}</span>`;
-  log.appendChild(row);
-  log.scrollTop = log.scrollHeight;
-  while (log.children.length > 140) log.removeChild(log.firstChild);
-  if (!state.chatOpen && !self && document.body.dataset.screen === 'screen-game') {
-    state.unread++;
-    $('chatBadge').textContent = state.unread;
-    $('chatBadge').classList.remove('hidden');
-    $('chatFab').classList.add('ping');
+  log.innerHTML = `<div class="chatEmpty"><b>NOTHING SAID YET</b>
+    Coordinate your line here.<br />Press <kbd>C</kbd> any time, or use a quick chip.</div>`;
+  chatState.lastDay = '';
+  chatState.lastSender = '';
+}
+
+function addChat(sender, body, self, opts = {}) {
+  const log = $('chatLog');
+  if (!log) return null;
+  log.querySelector('.chatEmpty')?.remove();
+
+  const at = opts.at || new Date().toISOString();
+  const day = chatDay(at);
+  if (day && day !== chatState.lastDay) {
+    const sep = el('div', 'chatDay', day);
+    log.appendChild(sep);
+    chatState.lastDay = day;
+    chatState.lastSender = '';
   }
+
+  const mine = String(sender || '').toLowerCase() === String(state.name || '').toLowerCase();
+  const row = el('div', 'msg' + (self ? ' self' : '') + (opts.pending ? ' pending' : ''));
+  if (opts.id) row.dataset.id = opts.id;
+  row.innerHTML = `
+    <span class="meta">
+      <span class="sender">${escapeHtml(sender || 'anon')}</span>
+      <span class="time">${chatTime(at)}${mine ? ' · you' : ''}</span>
+    </span>
+    <span class="body">${escapeHtml(body)}</span>`;
+  if (opts.mention) row.classList.add('mention');
+  log.appendChild(row);
+  if (!opts.pending) row.classList.add('newest');
+  chatState.lastSender = sender;
+
+  // only autoscroll when you're already at the bottom, like a real chat
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
+  if (nearBottom || self) log.scrollTop = log.scrollHeight;
+  else $('chatJump')?.classList.add('show');
+
+  while (log.querySelectorAll('.msg').length > 200) {
+    log.querySelector('.msg')?.remove();
+  }
+
+  if (!state.chatOpen && !self && document.body.dataset.screen === 'screen-game') {
+    if (!chatState.muted) {
+      state.unread++;
+      $('chatBadge').textContent = state.unread > 9 ? '9+' : state.unread;
+      $('chatBadge').classList.remove('hidden');
+      $('chatFab').classList.add('ping');
+    }
+  }
+  return row;
 }
 
 function sysChat(text) {
   const log = $('chatLog');
-  if (!log) return;
+  if (!log) return null;
+  log.querySelector('.chatEmpty')?.remove();
   const row = el('div', 'msg system');
   row.innerHTML = `<span class="body">${escapeHtml(text)}</span>`;
   log.appendChild(row);
   log.scrollTop = log.scrollHeight;
+  return row;
 }
 
-function clearChat() { const l = $('chatLog'); if (l) l.innerHTML = ''; }
+function clearChat() {
+  const l = $('chatLog');
+  if (l) l.innerHTML = '';
+  chatState.lastDay = '';
+  chatEmpty();
+}
+
+function setChatStatus(kind, text) {
+  chatState.status = kind;
+  const dot = $('chatDot');
+  if (dot) { dot.classList.toggle('live', kind === 'live'); dot.classList.toggle('off', kind === 'offline'); }
+  const label = $('chatStatus');
+  if (label) label.textContent = text;
+}
+
+function refreshChatStatus() {
+  if (!state.roomCode) {
+    const name = state.localRoom ? `OFFLINE ROOM ${state.roomCode}` : 'SOLO TRANSCRIPT';
+    setChatStatus(state.localRoom ? 'offline' : 'solo', `${name} · ${state.mode === 'versus' ? 'VERSUS' : 'CO-OP'}`);
+    return;
+  }
+  const err = net.lastChatError || net.lastPollError;
+  if (err) setChatStatus('offline', `RECONNECTING · ${String(err).slice(0, 34).toUpperCase()}`);
+  else setChatStatus('live', `ROOM ${state.roomCode} · LIVE`);
+}
+
+let _chatSeq = 0;
+function addPending(body) {
+  const at = new Date().toISOString();
+  const id = 'pending-' + (++_chatSeq);
+  const row = addChat(state.name || 'you', body, true, { at, pending: true, id });
+  if (row) row.querySelector('.time').textContent = 'sending…';
+  return { id, at };
+}
+
+function markSent(id, at) {
+  const row = $('chatLog')?.querySelector(`[data-id="${id}"]`);
+  if (!row) return;
+  row.classList.remove('pending');
+  row.querySelector('.time').textContent = `${chatTime(at)} · you`;
+}
+
+function markFailed(id, onRetry) {
+  const row = $('chatLog')?.querySelector(`[data-id="${id}"]`);
+  if (!row) return;
+  row.classList.remove('pending');
+  row.classList.add('failed');
+  row.querySelector('.time').textContent = 'not delivered';
+  const btn = el('button', 'retry', 'RETRY');
+  btn.onclick = () => { btn.remove(); row.classList.remove('failed'); onRetry(); };
+  row.appendChild(btn);
+}
 
 function wireChat() {
   const input = $('chatInput');
+  const counter = $('chatCounter');
+
+  const paintCounter = () => {
+    if (!counter) return;
+    const n = input.value.length;
+    counter.textContent = `${n}/240`;
+    counter.classList.toggle('warn', n > 200);
+  };
+  input.addEventListener('input', paintCounter);
+  paintCounter();
+
   const send = async () => {
     const v = input.value.trim();
     if (!v) return;
     input.value = '';
-    addChat(state.name || 'you', v, true);
-    if (!state.roomCode) {
-      await net.sendChat(v);          // local transcript for solo
-      return;
+    paintCounter();
+    const { id, at } = addPending(v);
+    const label = state.name || 'you';
+    try {
+      const r = await net.sendChat(v);
+      if (r && r.ok) markSent(id, at);
+      else markFailed(id, () => retrySend(v));
+      if (r && !r.ok) toast('Chat offline — ' + String(r.error || 'not delivered').slice(0, 60));
+    } catch (e) {
+      markFailed(id, () => retrySend(v));
     }
-    const r = await net.sendChat(v);
-    if (!r.ok) {
-      toast('Chat offline — ' + (r.error || 'not delivered').slice(0, 60));
-    }
+    refreshChatStatus();
+    void label;
   };
+
+  const retrySend = async body => {
+    const { id, at } = addPending(body);
+    const r = await net.sendChat(body);
+    if (r && r.ok) markSent(id, at); else markFailed(id, () => retrySend(body));
+  };
+
   $('chatSend').onclick = send;
   input.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.stopPropagation(); send(); }
+    if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); send(); }
   });
-  $('chatFab').onclick = () => toggleChat(!state.chatOpen);
+
+  const fab = $('chatFab');
+  if (fab) fab.onclick = () => toggleChat(!state.chatOpen);
   const lobbyChat = $('chatFabLobby');
   if (lobbyChat) lobbyChat.onclick = () => toggleChat(true);
   $('chatClose').onclick = () => toggleChat(false);
   $('chatBackdrop').onclick = () => toggleChat(false);
+
+  const jump = $('chatJump');
+  if (jump) jump.onclick = () => {
+    const log = $('chatLog');
+    log.scrollTop = log.scrollHeight;
+    jump.classList.remove('show');
+  };
+
+  const mute = $('chatMute');
+  if (mute) {
+    chatState.muted = localStorage.getItem('castale.chatMuted') === '1';
+    const paintMute = () => {
+      mute.textContent = chatState.muted ? '🔕' : '🔔';
+      mute.title = chatState.muted ? 'Unmute chat' : 'Mute chat';
+    };
+    paintMute();
+    mute.onclick = () => {
+      chatState.muted = !chatState.muted;
+      localStorage.setItem('castale.chatMuted', chatState.muted ? '1' : '0');
+      paintMute();
+      toast(chatState.muted ? 'Chat muted' : 'Chat unmuted');
+    };
+  }
+
   document.querySelectorAll('[data-quick]').forEach(b => {
     b.onclick = async () => {
-      input.value = b.dataset.quick;
-      await send();
+      const text = b.dataset.quick;
+      const { id, at } = addPending(text);
+      const r = await net.sendChat(text);
+      if (r && r.ok) markSent(id, at); else markFailed(id, () => retrySend(text));
+      refreshChatStatus();
     };
   });
+
+  const log = $('chatLog');
+  log?.addEventListener('scroll', () => {
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
+    if (nearBottom) $('chatJump')?.classList.remove('show');
+  });
+
   window.addEventListener('keydown', e => {
     const screen = document.body.dataset.screen;
     const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
@@ -1235,8 +1425,11 @@ function wireChat() {
       toggleChat(true);
       e.preventDefault();
     }
-    if (e.key === 'Escape') toggleChat(false);
+    if (e.key === 'Escape' && state.chatOpen) toggleChat(false);
   });
+
+  chatEmpty();
+  refreshChatStatus();
 }
 
 function toggleChat(open) {
@@ -1247,7 +1440,11 @@ function toggleChat(open) {
     state.unread = 0;
     $('chatBadge').classList.add('hidden');
     $('chatFab').classList.remove('ping');
-    setTimeout(() => $('chatInput').focus(), 120);
+    $('chatJump')?.classList.remove('show');
+    const log = $('chatLog');
+    if (log) log.scrollTop = log.scrollHeight;
+    refreshChatStatus();
+    setTimeout(() => { try { $('chatInput').focus(); } catch {} }, 120);
   }
 }
 
