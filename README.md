@@ -21,6 +21,15 @@ The landing page leads with the pitch rather than a form: a perspective grid bac
 - Setup is one column (callsign, mode, privacy, create, then an `or join with a code` divider), with open rooms and the briefing beside it — one column on mobile, where the hero stats and buttons stack.
 - The refresh button reuses the existing room loader and also updates the live-room counter.
 
+### Saving a run
+
+The `▣ SAVE` chip in the top bar (or `Ctrl+S`) writes the current run to `localStorage` under `castale.save.v1`, and single-player runs **autosave** on every wave change, build and eight-second heartbeat.
+
+- A save holds gold, lives, wave, kills, leaks, elapsed time, every tower with its level and spend, and any charms you bought.
+- Quitting to the lobby also saves, so you don't lose a run by accident. The home screen then shows a **SAVED RUN** card with the mode, wave, tower count and age, offering **Resume** or **Discard**.
+- Resuming re-creates the towers and charms and drops you into the prep phase of the wave you stopped on — mid-wave saves restart that wave rather than restoring enemies mid-flight.
+- Runs end for real at victory/defeat: the save is cleared so the card doesn't offer a dead run.
+
 ### Charms
 
 The shop (`B` or the SHOP button) now has two tabs. **Charms** are one-time purchases that bend the whole run — they persist until the keep falls and can only be bought *during* a game:

@@ -60,6 +60,12 @@ function boot() {
     try { wire(); } catch (err) { console.error('[castale] wiring failed', err); }
   }
   // the admin gate resolves asynchronously once the session loads
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (state.game && !state.game.gameOver && !state.roomCode) writeSave();
+      syncProgress();
+    }
+  });
   document.addEventListener('castale:admin', e => {
     state.isAdmin = !!e.detail;
     applyCheats();
@@ -76,6 +82,7 @@ function boot() {
   };
   $('btnRefresh').onclick = () => { refreshRooms(); };
   paintHeroStats();
+  paintResume();
 
   $('btnCreate').onclick = () => createRoom();
   $('btnJoin').onclick = () => joinRoom();
@@ -118,6 +125,7 @@ async function reportWave(wave) {
     showRibbon('RAIL TOWER UNLOCKED');
     renderShop();
   }
+  syncProgress();
   const name = state.name;
   if (!name) return;
   try {
@@ -167,6 +175,89 @@ function wireCheats() {
     toast('Skipped to next wave');
   };
   applyCheats();
+}
+
+// ================================================================ saving
+const SAVE_KEY = 'castale.save.v1';
+
+function writeSave(g = state.game) {
+  if (!g || g.gameOver) return null;
+  const data = g.serialize();
+  data.savedAt = Date.now();
+  data.name = state.name;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    return data;
+  } catch { return null; }
+}
+
+function readSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    return data && data.v === 1 && data.wave != null ? data : null;
+  } catch { return null; }
+}
+
+function clearSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch {}
+  paintResume();
+}
+
+// autosave on wave changes, builds and a slow heartbeat
+function autosave() {
+  const g = state.game;
+  if (!g || g.gameOver) return;
+  const stamp = `${g.wave}:${g.towers.length}:${g.waveState}`;
+  if (stamp !== state._saveStamp) {
+    state._saveStamp = stamp;
+    writeSave(g);
+    paintResume();
+  }
+  if (Date.now() - (state._lastSave || 0) > 8000) {
+    state._lastSave = Date.now();
+    writeSave(g);
+  }
+}
+
+function paintResume() {
+  const card = $('resumeCard');
+  if (!card) return;
+  const data = readSave();
+  if (!data || state.game) { card.classList.add('hidden'); return; }
+  const agoMin = Math.max(0, Math.round((Date.now() - (data.savedAt || Date.now())) / 60000));
+  $('resumeMeta').textContent =
+    `${data.mode === 'versus' ? 'Versus' : 'Co-op'} · wave ${Math.max(1, data.wave + 1)} · ${data.towers?.length || 0} towers · ` +
+    (agoMin < 1 ? 'just now' : agoMin < 60 ? `${agoMin}m ago` : `${Math.round(agoMin / 60)}h ago`);
+  card.classList.remove('hidden');
+}
+
+function resumeRun() {
+  const data = readSave();
+  if (!data) return toast('No saved run found');
+  state.mode = data.mode || 'coop';
+  state.name = state.name || data.name || '';
+  beginGame(Game.fromSave(data));
+  toast('Run resumed — wave ' + Math.max(1, state.game.wave + 1));
+}
+
+// push the best of this session to the signed-in account
+async function syncProgress() {
+  if (!account?.isSignedIn || !state.game) return;
+  const g = state.game;
+  const reached = g.won ? WAVES.length : Math.max(1, g.wave);
+  if (reached <= (state._lastSyncedWave || 0)) return;
+  state._lastSyncedWave = reached;
+  try {
+    const r = await account.reportProgress(reached, g.goldEarned, g.gameOver ? (g.won ? 'victory' : 'defeat') : 'in_progress');
+    if (r && !r.error) {
+      state.bestWave = Math.max(state.bestWave, r.best_wave || 0);
+      localStorage.setItem('castale.bestWave', String(state.bestWave));
+      if (r.rail) state.unlocks.rail = true;
+      paintHeroStats();
+    }
+  } catch { /* offline */ }
 }
 
 // ================================================================ accounts
@@ -496,8 +587,8 @@ function wireNet() {
 }
 
 // ============================================================== game screen
-function beginGame() {
-  state.game = new Game({ mode: state.mode, ...state.cheats });
+function beginGame(restored = null) {
+  state.game = restored || new Game({ mode: state.mode, ...state.cheats });
   applyCheats();
   if (state.mode === 'versus') state.game.role = state.owner === state.name ? 'host' : 'guest';
   if (state.oppRef) state.game.rival = state.oppRef;
@@ -547,6 +638,7 @@ function loop() {
     for (let i = 0; i < steps; i++) if (!g.gameOver) g.tick(state.speed > 1 ? dt : dt);
   }
   state.score = g.kills * 10 + Math.max(0, g.wave - 1) * 120 + Math.floor(g.goldEarned);
+  if (!state.roomCode) autosave();   // single-player runs are resumable
 
   state.renderer.selected = state.selected;
   state.renderer.ghost = state.buildType ? state.hoverGhost : null;
@@ -1108,6 +1200,7 @@ function toggleChat(open) {
 // ================================================================ game over
 function showGameOver(g) {
   const won = g.won;
+  clearSave();
   $('goTitle').textContent = won ? 'Victory' : 'Defeat';
   $('goTitle').className = won ? 'win' : 'lose';
   $('goSub').textContent = g.gameOverReason || (won ? 'You held the keep.' : 'The keep has fallen.');
@@ -1240,12 +1333,16 @@ function bindGameChrome() {
   $('shopOverlay').onclick = e => { if (e.target.id === 'shopOverlay') toggleShops(false); };
   $('btnProfile').onclick = () => toast(state.name ? 'Callsign: ' + state.name : 'Set a callsign in the lobby');
   $('btnSave').onclick = () => {
-    if (!state.game) return;
-    const save = state.game.snapshot();
-    save.mode = state.mode;
-    localStorage.setItem('castale.save', JSON.stringify(save));
-    toast('Progress saved');
+    if (!state.game) return toast('Start a run first');
+    if (state.game.gameOver) return toast('That run is over');
+    const data = writeSave();
+    paintResume();
+    if (!data) return toast('Could not save — storage is full or blocked');
+    toast(`Saved · wave ${Math.max(1, data.wave)} · ${data.towers.length} towers`);
   };
+
+  $('btnResume') && ($('btnResume').onclick = () => resumeRun());
+  $('btnDiscard') && ($('btnDiscard').onclick = () => { clearSave(); toast('Saved run discarded'); });
 
   $('goAgain').onclick = () => {
     $('screen-over').classList.remove('active');
@@ -1291,8 +1388,10 @@ function bindGameChrome() {
 }
 
 async function teardownToLobby() {
+  if (state.game && !state.game.gameOver) writeSave();
   cancelAnimationFrame(state.raf);
   state.game = null;
+  paintResume();   // after the game is gone, or the card hides itself
   state._overShown = false;
   state.selected = null;
   if (state.roomCode) {

@@ -561,6 +561,39 @@ export class Game {
   }
 
   // ---- snapshots ----------------------------------------------------------
+  // ---- save / restore ------------------------------------------------------
+  // A serialisable picture of the run, complete enough to resume mid-wave.
+  serialize() {
+    return {
+      v: 1, mode: this.mode, startedAt: this.startedAt || Date.now(),
+      gold: this.gold, goldEarned: this.goldEarned, lives: this.lives,
+      wave: this.wave, waveState: this.waveState, countdown: this.countdown,
+      kills: this.kills, leaks: this.leaks, time: this.time,
+      towers: this.towers.map(t => ({ id: t.id, x: t.x, y: t.y, type: t.type, level: t.level, spent: t.spent })),
+      charms: [...this.charms]
+    };
+  }
+
+  static fromSave(data) {
+    const g = new Game({ mode: data.mode });
+    g.gold = data.gold; g.goldEarned = data.goldEarned ?? 0; g.lives = data.lives;
+    g.wave = data.wave ?? 0; g.waveState = data.waveState === 'running' ? 'prep' : (data.waveState || 'prep');
+    g.countdown = data.waveState === 'running' ? 16 : (data.countdown ?? 16);
+    g.kills = data.kills ?? 0; g.leaks = data.leaks ?? 0; g.time = data.time ?? 0;
+    g.startedAt = data.startedAt;
+    for (const c of data.charms || []) g.charms.add(c);
+    for (const t of data.towers || []) {
+      const tower = new Tower({ id: nextId(), x: t.x, y: t.y, type: t.type, level: t.level ?? 0 });
+      tower.spent = t.spent ?? 0;
+      g.towers.push(tower);
+    }
+    // a resumed run continues in the prep phase of the wave it stopped on
+    g.wave = Math.max(0, g.wave - (data.waveState === 'running' ? 1 : 0));
+    g.waveState = 'prep';
+    g.countdown = 16;
+    return g;
+  }
+
   snapshot() {
     return {
       gold: this.gold, lives: this.lives, wave: this.wave, waveState: this.waveState,
