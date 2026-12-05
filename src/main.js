@@ -4,7 +4,7 @@ import { Renderer } from './game/render.js';
 import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
-import { warmAtlas, buttonDataURL, iconButtonSprite, lockOverlaySprite } from './sprites/atlas.js';
+import { warmAtlas, buttonDataURL, towerIconDataURL, iconButtonSprite, lockOverlaySprite } from './sprites/atlas.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -711,18 +711,18 @@ function renderShop() {
       card.dataset.key = key;
       card.style.setProperty('--accent', locked ? '#5b6480' : def.color);
       card.title = locked ? 'Locked — reach wave 8 to unlock Rail' : def.desc;
-      const img = buttonDataURL(def.name, { hover: false, locked, w: 148, h: 56 });
-      const imgHover = buttonDataURL(def.name, { hover: true, locked, w: 148, h: 56 });
+      const img = towerIconDataURL(key, 1, { locked });
+      const imgHover = towerIconDataURL(key, 2, { locked });
+      card._hoverImg = imgHover;
+      card._idleImg = img;
+      // the name is real DOM text (not baked into the sprite), so it stays legible
+      // at every size — the sprite panel above it carries the art
       card.innerHTML = `
         <span class="tkey">${i + 1}</span>
         <span class="tsprite" style="background-image:url('${img}')"></span>
-        <span class="tinfo"><span class="tc">${locked ? '🔒 LOCKED' : def.cost + 'G'}</span></span>
+        <span class="tname">${locked ? 'LOCKED' : escapeHtml(def.name)}</span>
+        <span class="tinfo"><span class="tc">${locked ? 'WAVE 8' : def.cost + 'G'}</span></span>
         ${locked ? '<span class="lockIc"></span>' : ''}`;
-      card._hoverImg = imgHover;
-      card._idleImg = img;
-      const sprite = card.querySelector('.tsprite');
-      card.onmouseenter = () => { sprite.style.backgroundImage = `url('${imgHover}')`; };
-      card.onmouseleave = () => { sprite.style.backgroundImage = `url('${img}')`; };
       card.onclick = () => {
         if (locked) {
           toast(`RAIL unlocks at wave 8 — best so far: W${state.bestWave}`);
@@ -743,6 +743,7 @@ function renderShop() {
       tile.style.setProperty('--accent', locked ? '#5b6480' : def.color);
       const img = buttonDataURL(def.name, { locked, w: 190, h: 54 });
       tile.innerHTML = `<span class="tileSprite" style="background-image:url('${img}')"></span>
+        <span class="tileName">${escapeHtml(def.name)} <b>${locked ? 'LOCKED' : def.cost + 'G'}</b></span>
         <small>${locked ? 'Locked — survive to wave 8 to unlock.' : def.desc}</small>`;
       tile.onclick = () => {
         if (locked) return toast('RAIL unlocks at wave 8');
@@ -764,6 +765,11 @@ function selectTower(key) {
   state.selected = null;
   renderShop();
   renderInspector();
+  // on narrow screens the dock scrolls sideways — bring the pick into view
+  const active = $('shop')?.querySelector('.towerCard.active');
+  if (active && active.scrollIntoView) {
+    try { active.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } catch {}
+  }
 }
 
 function renderInspector() {

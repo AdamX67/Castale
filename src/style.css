@@ -349,6 +349,9 @@ p { line-height: 1.55; }
 .shopBar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 1100px) {
   .shopBar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dock { grid-template-columns: minmax(0, 1fr); }
+  .dockRight { flex-direction: row; align-items: center; justify-content: space-between; min-width: 0; width: 100%; }
+  .waveInfo { width: auto; flex: 1; text-align: left; }
 }
 .towerCard {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -381,6 +384,18 @@ p { line-height: 1.55; }
   color: var(--dim2); letter-spacing: 0.05em;
 }
 .towerCard .tc { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--amber); letter-spacing: 0.08em; }
+.towerCard .tname {
+  display: block; max-width: 100%; font-family: var(--mono); font-size: 10px; font-weight: 700;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--txt);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25;
+}
+.towerCard.locked .tname { color: var(--dim2); }
+.shopTile .tileName {
+  display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px;
+  font-family: var(--mono); font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--txt);
+}
+.shopTile .tileName b { margin-left: auto; color: var(--amber); font-size: 11px; }
 
 .dockRight { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; gap: 6px; min-width: 168px; }
 .waveInfo {
@@ -485,7 +500,66 @@ p { line-height: 1.55; }
   .score { font-size: 22px; }
   .tbRight .chipBtn:nth-of-type(2), .tbRight .chipBtn:nth-of-type(3) { display: none; }
   .overStats { grid-template-columns: repeat(2, 1fr); }
-  .shopBar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* ---------------- phones / small screens ----------------
+   The dock is a fixed number of rows, so on a short screen the tower cards
+   used to be squeezed until the name/clipped panel vanished. Instead the row
+   scrolls horizontally with real DOM labels that can never be cropped away. */
+@media (max-width: 760px), (max-height: 620px) {
+  .gameRoot { height: 100dvh; grid-template-rows: 52px minmax(0, 1fr) auto; }
+  .hotkeys { display: none; }
+  .topBar { grid-template-columns: auto 1fr auto; gap: 8px; padding: 0 10px; }
+  .tbLabel, .bestRow b { display: none; }
+  .score { font-size: 21px; }
+  .metric { font-size: 12px; }
+  .lifeBar { width: 44px; }
+  .boardStage { padding: 8px; }
+
+  .dock {
+    grid-template-columns: minmax(0, 1fr); gap: 8px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .shopBar {
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78px;
+    gap: 7px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity;
+    padding: 2px 2px 6px; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .shopBar::-webkit-scrollbar { display: none; }
+  .towerCard {
+    padding: 7px 5px 6px; scroll-snap-align: start; min-height: 96px;
+    justify-content: flex-start; gap: 3px;
+  }
+  .towerCard .tsprite { height: 34px; }
+  .towerCard .tname { font-size: 9.5px; letter-spacing: 0.04em; }
+  .towerCard .tc { font-size: 10px; }
+  .towerCard .tkey { font-size: 7.5px; top: 3px; left: 4px; }
+
+  .dockRight { flex-direction: row; align-items: center; gap: 8px; width: 100%; }
+  .waveInfo { flex: 1; min-width: 0; width: auto; font-size: 9px; padding: 5px 8px; text-align: left; }
+  .dockCtl .sqBtn { width: 34px; height: 34px; font-size: 12px; }
+  .startBtn.compact { padding: 6px 12px; }
+  .startBtn.compact .startLabel { font-size: 11px; }
+  .startBtn.compact .startSub { font-size: 7px; }
+
+  .waveCtl { gap: 6px; }
+  .waveCtl .startBtn { padding: 7px 12px; }
+  .waveCtl .startBtn .startLabel { font-size: 12px; }
+  .waveCtl .sqBtn { width: 32px; height: 32px; font-size: 12px; }
+  .squadChip { font-size: 9px; padding: 4px 8px; top: 8px; left: 8px; }
+  .chatFab { right: 12px; bottom: 12px; width: 46px; height: 46px; font-size: 18px; }
+  .chatDrawer { width: 100vw; height: 78dvh; }
+  .inspectCard { left: 8px; right: 8px; bottom: 8px; }
+}
+
+/* landscape phones: keep the board big, dock stays one compact row */
+@media (max-height: 520px) and (orientation: landscape) {
+  .gameRoot { grid-template-rows: 44px minmax(0, 1fr) auto; }
+  .shopBar { grid-auto-columns: 70px; }
+  .towerCard { min-height: 82px; padding: 5px 4px; }
+  .towerCard .tsprite { height: 26px; }
+  .towerCard .tname { font-size: 9px; }
+  .waveInfo { display: none; }
 }
 
 
