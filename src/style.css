@@ -54,6 +54,68 @@ kbd {
 }
 .btn:hover { background: rgba(142, 124, 255, 0.14); border-color: rgba(142, 124, 255, 0.5); }
 .btn:active { transform: translateY(1px); }
+
+/* --------------------------- jelly buttons --------------------------------
+   A press squashes a control like a soft gummy: a fast compress while the
+   finger is down, then a small damped bounce on release (`.is-jelly`, added by
+   wireJelly() in main.js on pointer-up and keyboard activation). Everything
+   hangs off transform only, so it never reflows the dock or the HUD.
+   --jelly-lift lets a button keep its own hover offset through the animation. */
+@keyframes jellyPress {
+  0%   { transform: scale(1, 1); }
+  45%  { transform: scale(0.94, 0.9) translateY(1px); }
+  100% { transform: scale(0.96, 0.93) translateY(1px); }
+}
+@keyframes jellyPop {
+  0%   { transform: scale(0.96, 0.93); }
+  30%  { transform: scale(1.06, 0.94); }
+  55%  { transform: scale(0.97, 1.03); }
+  75%  { transform: scale(1.02, 0.985); }
+  100% { transform: scale(1, 1); }
+}
+
+:is(.btn, .iconBtn, .chipBtn, .sqBtn, .startBtn, .authTab, .chatIconBtn,
+    .cheatBtn, .raidBtn, .chipQuick, .editorOpt, .accountChip, .quietChip, .chatFab) {
+  transform-origin: center;
+  will-change: transform;
+}
+
+:is(.btn, .chipBtn, .sqBtn, .startBtn, .authTab, .iconBtn, .chatJump,
+    .cheatBtn, .raidBtn, .chipQuick, .accountChip, .quietChip):not(:disabled):active {
+  animation: jellyPress 160ms cubic-bezier(0.3, 0, 0.2, 1) forwards;
+}
+
+.is-jelly { animation: jellyPop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) !important; }
+
+/* the glossy top light that makes the squash read as jelly rather than a
+   plain scale. Only on filled buttons, where a highlight has something to sit on. */
+:is(.btn.primary, .startBtn, .sqBtn.primary, .btn.merge, .raidBtn)::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 46%);
+  opacity: 0; transition: opacity 140ms ease; pointer-events: none;
+}
+/* position:relative anchors the highlight. Deliberately no overflow:hidden —
+   it would clip the START button's glow and the square buttons' sprite art. */
+:is(.btn.primary, .startBtn, .sqBtn.primary, .btn.merge, .raidBtn) { position: relative; }
+:is(.btn.primary, .startBtn, .sqBtn.primary, .btn.merge, .raidBtn):hover::after { opacity: 1; }
+:is(.btn.primary, .startBtn, .sqBtn.primary, .btn.merge, .raidBtn):active::after { opacity: 0.55; }
+
+/* the main call to action gets a slightly deeper squash: it is the button a
+   player presses on purpose */
+.startBtn:not(:disabled):active { animation-name: jellyPressDeep; }
+@keyframes jellyPressDeep {
+  0%   { transform: scale(1, 1); }
+  45%  { transform: scale(0.9, 0.86); }
+  100% { transform: scale(0.92, 0.89); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.btn, .chipBtn, .sqBtn, .startBtn, .authTab, .iconBtn, .chatJump,
+      .cheatBtn, .raidBtn, .chipQuick, .accountChip, .quietChip):not(:disabled):active,
+  .is-jelly { animation: none !important; }
+  :is(.btn.primary, .startBtn, .sqBtn.primary, .btn.merge, .raidBtn)::after { display: none; }
+}
+
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn.primary {
   background: linear-gradient(180deg, #ffd79a, #ffb066); color: #1a1206; border-color: transparent;

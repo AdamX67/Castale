@@ -1951,6 +1951,51 @@ function armMusic() {
   window.addEventListener('keydown', go, { once: true });
 }
 
+// ------------------------------------------------------------ jelly buttons
+// CSS owns the press (a fast squash on :active); this adds the damped bounce
+// on release, which CSS cannot express because the animation has to start
+// after the finger is gone. It also covers keyboard activation, where there is
+// no pointer-up at all.
+const JELLY_SELECTOR = [
+  '.btn', '.iconBtn', '.chipBtn', '.sqBtn', '.startBtn', '.authTab', '.chatIconBtn',
+  '.cheatBtn', '.raidBtn', '.chipQuick', '.editorOpt', '.accountChip', '.quietChip',
+  '.chatJump', '.chatFab'
+].join(',');
+
+function jellify(el) {
+  if (!el || el.disabled) return;
+  el.classList.remove('is-jelly');
+  void el.offsetWidth;              // restart the animation even on a fast double-tap
+  el.classList.add('is-jelly');
+  const done = () => el.classList.remove('is-jelly');
+  el.addEventListener('animationend', function onEnd(e) {
+    if (e.animationName !== 'jellyPop') return;
+    el.removeEventListener('animationend', onEnd);
+    done();
+  });
+}
+
+function wireJelly() {
+  // a user who asked for less motion gets a plain, still press
+  let reduced = false;
+  try { reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true; } catch {}
+  if (reduced) return;
+
+  // one delegated listener: covers markup that appears later (shop cards,
+  // admin rows, editor community list) without re-binding anything
+  document.addEventListener('pointerup', e => {
+    const el = e.target?.closest?.(JELLY_SELECTOR);
+    if (el && !el.disabled) jellify(el);
+  }, { passive: true });
+
+  // keyboard activation (Enter/Space) never fires pointerup
+  document.addEventListener('keyup', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target?.closest?.(JELLY_SELECTOR);
+    if (el && !el.disabled) jellify(el);
+  });
+}
+
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -2160,6 +2205,7 @@ function init() {
   boot();
   bindGameChrome();
   wireMusic();
+  wireJelly();
   armMusic();
   wireChat();
   showScreen('screen-lobby');

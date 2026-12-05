@@ -263,6 +263,13 @@ Scores are not taken on trust. The live numbers — `score`, `gold`, `wavesClear
 
 It also carries a 64-char SHA-256 `runHash` over `nickname + wave + score + kills + NEON_TD_SALT_2026`. The server recomputes that hash in Postgres (`extensions.digest`), re-applies the same four rules, and writes the row with `verified = true` — a tampered client fails with `Run signature mismatch`.
 
+## Motion
+
+- **Jelly buttons.** Every interactive control squashes under the finger (a 160 ms two-axis compress on `:active`) and then rebounds with a small damped bounce. CSS owns the press; `wireJelly()` in `main.js` adds `.is-jelly` on `pointerup` and on Enter/Space, because the release bounce has to start after the pointer is gone and keyboard activation never fires a `pointer-up`. Filled buttons (primary, START, merge, raid) carry a glossy top highlight that appears on hover and dims on press, so the squash reads as soft jelly rather than a plain scale.
+- **Transform only.** The whole effect is `transform` + `opacity`, so the dock, HUD and module grid never reflow mid-animation.
+- **One delegated listener.** Controls injected later (shop cards, admin rows, community maps) animate without re-binding anything.
+- **Reduced motion is honoured on both sides.** The media query neutralises the animations and `wireJelly()` returns early, so a user who asked for stillness gets a plain press.
+
 ## Robustness notes
 
 A few invariants the code now relies on, because breaking them produced bugs that only showed up in play:
