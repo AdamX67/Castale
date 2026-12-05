@@ -138,6 +138,22 @@ async function loadAccounts() {
   ]), 'No accounts yet.');
 }
 
+// Community maps: the only moderation lever is removal, which also takes the
+// author's map out of the "play" list for everyone.
+async function loadMaps() {
+  const list = $('adminMaps');
+  const data = await rpc('castale_admin_maps');
+  state.data.maps = data || [];
+  $('mapsMeta').textContent = `${state.data.maps.length} published map${state.data.maps.length === 1 ? '' : 's'}`;
+  rows(list, state.data.maps, m => row(`
+      <div class="arMain">
+        <b>${esc(m.name)}</b>
+        <small>${esc(m.author)} · ${m.cols}×${m.rows} · ${(m.path || []).length} points · ${m.plays || 0} plays · ${ago(m.created_at)}</small>
+      </div>`, [
+    { label: 'DELETE', warn: true, confirm: `Remove "${m.name}" for everyone?`, run: async () => { await rpc('castale_admin_remove_map', { p_id: m.id }); await refresh(); toast(`Map ${m.name} removed`); } }
+  ]), 'No community maps published yet.');
+}
+
 async function loadChat() {
   const list = $('adminChat');
   const data = await rpc('castale_admin_messages', { p_limit: 100 });
@@ -165,6 +181,7 @@ async function refresh() {
     if (state.tab === 'accounts') await loadAccounts();
     if (state.tab === 'chat') await loadChat();
     if (state.tab === 'scores') await loadScores();
+    if (state.tab === 'maps') await loadMaps();
   } catch (e) {
     if (/Not authorised/i.test(e.message)) showDenied();
     else toast(e.message);
