@@ -1,7 +1,7 @@
 import './style.css';
 import { Game, posAlongPath } from './game/engine.js';
 import { Renderer } from './game/render.js';
-import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, chooseMapForScreen, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
+import { TOWERS, TOWER_ORDER, TOWER_ALIASES, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, chooseMapForScreen, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
 import { wireAdmin } from './admin.js';
@@ -22,7 +22,7 @@ const state = {
   isHost: true,
   players: [],
   game: null,
-  buildType: 'arrow',
+  buildType: 'spark',
   selected: null,
   uiPaused: false,
   lastFrame: 0,
@@ -730,7 +730,7 @@ function beginGame(restored = null) {
   state.selected = null;
   state.uiPaused = false;
   state._overShown = false;
-  state.buildType = 'arrow';
+  state.buildType = 'spark';
   showScreen('screen-game');
   if (!state.renderer) {
     state.renderer = new Renderer($('board'));
@@ -824,11 +824,12 @@ function wireBoard() {
     state.renderer.hoverTower = under ? under.id : null;
     if (state.buildType) {
       const has = g.towers.some(t => t.x === tx && t.y === ty);
+      // report the thing the player cares about first: this tile is occupied
       let reason = '';
-      if (!isBuildable(tx, ty)) reason = 'Blocked — path or edge';
-      else if (has) reason = 'Tile occupied';
-      else if (!g.canAfford(TOWERS[state.buildType].cost)) reason = 'Not enough gold';
-      state.hoverGhost = { tx, ty, type: state.buildType, valid: !reason };
+      if (has) reason = 'Tile occupied';
+      else if (!isBuildable(tx, ty)) reason = 'Blocked — path or edge';
+      else if (towerKey(state.buildType) && !g.canAfford(TOWERS[towerKey(state.buildType)].cost)) reason = 'Not enough gold';
+      state.hoverGhost = { tx, ty, type: towerKey(state.buildType), valid: !reason };
       const hint = $('buildHint');
       hint.textContent = reason;
       hint.classList.toggle('show', !!reason);
@@ -905,7 +906,9 @@ function setZoom(pct) {
   state.renderer?.resize();
 }
 
-function placeTower(x, y, type) {
+function placeTower(x, y, rawType) {
+  const type = towerKey(rawType);
+  if (!type) return toast('Pick a tower first');
   if (isLocked(type)) return toast('RAIL unlocks at wave 8');
   const g = state.game;
   const r = g.build(x, y, type);
@@ -1046,7 +1049,7 @@ function renderShop() {
     TOWER_ORDER.forEach((key, i) => {
       const def = TOWERS[key];
       const locked = isLocked(key);
-      const card = el('button', 'towerCard' + (state.buildType === key ? ' active' : '') + (locked ? ' locked' : ''));
+      const card = el('button', 'towerCard' + (towerKey(state.buildType) === key ? ' active' : '') + (locked ? ' locked' : ''));
       card.dataset.key = key;
       card.style.setProperty('--accent', locked ? '#5b6480' : def.color);
       card.title = locked ? 'Locked — reach wave 8 to unlock Rail' : def.desc;
@@ -1141,11 +1144,22 @@ function buyCharm(key) {
   renderShop();
 }
 
+// tower keys arrive as real names, legacy aliases, or null — normalise here
+function towerKey(key) {
+  if (!key) return null;
+  const k = TOWER_ALIASES[key] || key;
+  return TOWERS[k] ? k : null;
+}
+
 function isLocked(key) {
+  key = towerKey(key);
+  if (!key) return false;
   return key === 'rail' && !state.unlocks.rail;
 }
 
-function selectTower(key) {
+function selectTower(raw) {
+  const key = towerKey(raw);
+  if (!key) return;
   if (isLocked(key)) return toast('RAIL unlocks at wave 8');
   state.buildType = state.buildType === key ? null : key;
   state.selected = null;
@@ -1165,7 +1179,8 @@ function renderInspector() {
   const t = g?.towers.find(o => o.id === state.selected);
   if (!t) { card.classList.add('hidden'); return; }
   card.classList.remove('hidden');
-  const def = TOWERS[t.type];
+  const def = TOWERS[towerKey(t.type) || t.type];
+  if (!def) { card.classList.add('hidden'); return; }
   const st = g.towerStats(t);
   const cost = g.upgradeCost(t.id);
   const sup = g.supportBonus(t);
