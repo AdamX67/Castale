@@ -1,4 +1,5 @@
 import { TILE, MAP, TOWERS } from '../config.js';
+import { fitBox } from '../layout.js';
 import { pathPulseSprite } from '../sprites/atlas.js';
 
 const FONT = '"Rajdhani", "Inter", system-ui, sans-serif';
@@ -58,6 +59,8 @@ export class Renderer {
   useMap(map) {
     this.w = map.width;
     this.h = map.height;
+    this.canvas.style.width = '';
+    this.canvas.style.height = '';
     this.canvas.style.aspectRatio = this.w + ' / ' + this.h;
     // the stage may still be sized for the old board; measure next frame
     this.resize();
@@ -66,15 +69,42 @@ export class Renderer {
     }
   }
 
+  // Size the canvas from the STAGE's inner box, not from the canvas itself.
+  // Measuring the canvas while its CSS size depends on that measurement is a
+  // feedback loop (grow -> clamp -> measure -> grow), and any rule that assigns
+  // width and height independently (width:100% + max-height:100%) breaks the
+  // aspect ratio and squeezes every sprite. Both are avoided here: the stage
+  // owns the layout, the canvas gets explicit pixels that keep its ratio.
   resize() {
-    const cssW = this.canvas.getBoundingClientRect().width || window.innerWidth || this.w;
-    const ratio = Math.max(1, Math.min(this.dpr, cssW / this.w));
+    const stage = this.canvas.parentElement;
+    const stageBox = stage && typeof stage.getBoundingClientRect === 'function'
+      ? stage.getBoundingClientRect() : null;
+    const cs = stage && typeof getComputedStyle === 'function' ? getComputedStyle(stage) : null;
+    const padX = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 0;
+    const padY = cs ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 0;
+
+    let availW = stageBox ? stageBox.width - padX : 0;
+    let availH = stageBox ? stageBox.height - padY : 0;
+    // before the first layout pass (or when the stage is collapsed), fall back
+    // to the viewport so the board is never drawn at zero size
+    if (!(availW > 40) || !(availH > 40)) {
+      availW = (window.innerWidth || this.w) - 32;
+      availH = (window.innerHeight || this.h) - 200;
+    }
+
+    const box = fitBox(availW, availH, this.w, this.h);
+    const ratio = Math.max(1, Math.min(this.dpr, box.scale));
+
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.canvas.width = Math.round(this.w * ratio);
     this.canvas.height = Math.round(this.h * ratio);
+    // explicit CSS pixels + a locked aspect ratio: uniform scaling, always
+    this.canvas.style.width = box.width + 'px';
+    this.canvas.style.height = box.height + 'px';
     this.canvas.style.aspectRatio = this.w + ' / ' + this.h;
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     this._ratio = ratio;
+    this._box = box;
   }
 
 
