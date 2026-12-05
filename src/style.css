@@ -232,10 +232,19 @@ p { line-height: 1.55; }
 
 /* --- board --- */
 .boardStage {
-  position: relative; display: grid; place-items: center; padding: 14px 16px; min-height: 0;
+  /* The stage fills its grid cell exactly; the renderer measures this box and
+     gives the canvas explicit pixels. Never let the grid stretch the canvas. */
+  position: relative; display: grid; place-items: center;
+  align-items: center; justify-items: center;
+  padding: 14px 16px; min-height: 0; min-width: 0; overflow: hidden;
 }
 #board {
-  max-width: 100%; max-height: 100%; width: auto; height: auto;
+  /* the renderer sets width/height in px; these only guard the first frame.
+     max-width/max-height + auto sizing keeps the ratio if JS has not run yet,
+     but a *height* clamp on a width:100% canvas is what used to squash the art,
+     so the canvas is never given 100% of anything. */
+  display: block;
+  max-width: 100%; max-height: 100%;
   aspect-ratio: 30 / 16; border-radius: 8px; cursor: crosshair;
   border: 1px solid rgba(126, 132, 200, 0.14);
   box-shadow: 0 0 90px -30px rgba(142, 124, 255, 0.55), 0 30px 60px -40px #000;
@@ -531,11 +540,14 @@ p { line-height: 1.55; }
   .metric { font-size: 12px; }
   .lifeBar { width: 44px; }
   .boardStage {
-    padding: 2px; place-items: stretch;
-    align-items: center; justify-items: stretch;
+    padding: 2px; place-items: center;
+    align-items: center; justify-items: center;
   }
   #board {
-    width: 100%; height: auto; max-height: 100%;
+    /* explicit px come from the renderer; this only avoids a stretched first
+       paint. `width: 100%` + `max-height: 100%` distorted the board whenever
+       the box was wider than the ratio allowed (short desktop windows too). */
+    max-width: 100%; max-height: 100%;
     border-radius: 4px; touch-action: manipulation;
   }
 
@@ -958,7 +970,10 @@ p { line-height: 1.55; }
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
 .boardStage.zoomed #board {
-  width: var(--board-zoom, 150%); max-width: none; max-height: none; height: auto;
+  /* zoom re-sizes the stage's scroll area, and resize() then re-fits the canvas
+     to it; forcing width here would break the ratio again */
+  width: var(--board-zoom, 150%); height: auto;
+  max-width: none; max-height: none;
   border-radius: 0;
 }
 .zoomTag {
