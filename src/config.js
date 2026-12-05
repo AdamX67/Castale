@@ -219,6 +219,37 @@ export const RAID_SENDERS = {
 };
 
 export const MODES = { coop: 'Co-op (shared gold)', versus: 'Versus (send raids)' };
+// ---- difficulty -----------------------------------------------------------
+// Every knob is a multiplier applied in the engine, so one table tunes the run.
+export const DIFFICULTIES = {
+  easy: {
+    key: 'easy', name: 'Easy', tag: 'LEARN THE LINE', color: '#7ee7a0',
+    desc: 'Slow waves, generous gold, 30 lives. Learn the towers.',
+    lives: 30, gold: 1.25, hp: 0.80, speed: 0.90, bounty: 1.15, waveReward: 1.20,
+    earlyBonus: 3.0
+  },
+  medium: {
+    key: 'medium', name: 'Medium', tag: 'THE INTENDED RUN', color: '#7ee7ff',
+    desc: 'The balanced game — 20 lives, the numbers the towers were tuned for.',
+    lives: 20, gold: 1.0, hp: 1.0, speed: 1.0, bounty: 1.0, waveReward: 1.0,
+    earlyBonus: 2.2
+  },
+  hard: {
+    key: 'hard', name: 'Hard', tag: 'TIGHT ECONOMY', color: '#ffcf7a',
+    desc: 'Armoured, faster enemies and a thin wallet. 12 lives.',
+    lives: 12, gold: 0.85, hp: 1.28, speed: 1.10, bounty: 0.92, waveReward: 0.90,
+    earlyBonus: 1.8
+  },
+  nightmare: {
+    key: 'nightmare', name: 'Nightmare', tag: 'NO MISTAKES', color: '#ff6b81',
+    desc: 'Toughest spawns, brutal economy, 5 lives. Luck will not save you.',
+    lives: 5, gold: 0.7, hp: 1.6, speed: 1.22, bounty: 0.85, waveReward: 0.8,
+    earlyBonus: 1.4
+  }
+};
+
+export const DIFFICULTY_ORDER = ['easy', 'medium', 'hard', 'nightmare'];
+
 export const START_GOLD_COOP = 260;
 export const START_GOLD_VERSUS = 220;
 export const START_LIVES = 20;

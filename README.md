@@ -63,6 +63,21 @@ The shop (`B` or the SHOP button) now has two tabs. **Charms** are one-time purc
 
 Prices scale 4% per wave so late-run buys are a real decision. Owned charms appear as a strip above the build dock, and the shop tile flips to `ACTIVE THIS RUN`. Effects live in `Game.charm()` / `Game.buyCharm()` and are applied at the exact point that matters — bounty on kill, armour in `damage()`, speed in `updateEnemies()`, interest in `endWave()` — so none of them is cosmetic.
 
+### Difficulty
+
+Four settings, chosen in the lobby and remembered per device. Everything is one multiplier table (`DIFFICULTIES` in `config.js`) applied inside the engine, so there is no separate code path per mode.
+
+| | Lives | Start gold | Enemy HP | Enemy speed | Bounty | Wave reward |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Easy** | 30 | ×1.25 | ×0.80 | ×0.90 | ×1.15 | ×1.20 |
+| **Medium** | 20 | ×1.00 | ×1.00 | ×1.00 | ×1.00 | ×1.00 |
+| **Hard** | 12 | ×0.85 | ×1.28 | ×1.10 | ×0.92 | ×0.90 |
+| **Nightmare** | 5 | ×0.70 | ×1.60 | ×1.22 | ×0.85 | ×0.80 |
+
+- The HUD carries a difficulty chip beside the wave number, and the life bar normalises to that mode's maximum (5 lives shows as full, not 25%).
+- Best waves are recorded **per difficulty** in `localStorage` (`castale.best.<mode>`); the hero stat reads `NIGHTMARE · W7`. Scores are reported with the mode appended, e.g. `solo:hard`.
+- The choice is written into saves, so a resumed run keeps its difficulty, and a single dumb build-everything bot reaches waves 25 / 20 / 10 / 5 on easy → nightmare — the ladder is real, not cosmetic.
+
 ### Two maps
 
 | Map | Grid | Notes |

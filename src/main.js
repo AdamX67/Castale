@@ -1,7 +1,7 @@
 import './style.css';
 import { Game, posAlongPath } from './game/engine.js';
 import { Renderer } from './game/render.js';
-import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, chooseMapForScreen, isBuildable } from './config.js';
+import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, chooseMapForScreen, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
 import { wireAdmin } from './admin.js';
@@ -40,7 +40,8 @@ const state = {
   authMode: 'signin',
   roomIsPublic: true,
   isAdmin: false,
-  cheats: { infiniteGold: false, godMode: false }
+  cheats: { infiniteGold: false, godMode: false },
+  difficulty: localStorage.getItem('castale.difficulty') || 'medium'
 };
 
 // ================================================================== landing
@@ -87,6 +88,10 @@ function boot() {
   };
   $('btnRefresh').onclick = () => { refreshRooms(); };
   paintHeroStats();
+  paintDifficultyUI();
+  document.querySelectorAll('input[name=difficulty]').forEach(r => {
+    r.onchange = () => { readDifficulty(); paintDifficultyUI(); };
+  });
   paintResume();
   const storedMap = localStorage.getItem('castale.map') || 'auto';
   const mapRadio = document.querySelector(`input[name=map][value="${storedMap}"]`);
@@ -183,6 +188,42 @@ function wireCheats() {
     toast('Skipped to next wave');
   };
   applyCheats();
+}
+
+// ============================================================== difficulty
+function readDifficulty() {
+  const picked = document.querySelector('input[name=difficulty]:checked')?.value || state.difficulty || 'medium';
+  state.difficulty = DIFFICULTIES[picked] ? picked : 'medium';
+  localStorage.setItem('castale.difficulty', state.difficulty);
+  return state.difficulty;
+}
+
+function bestFor(diff) {
+  return Number(localStorage.getItem('castale.best.' + diff) || 0);
+}
+
+function recordBest(diff, wave) {
+  if (!wave || wave <= bestFor(diff)) return false;
+  localStorage.setItem('castale.best.' + diff, String(wave));
+  return true;
+}
+
+function paintDifficultyUI() {
+  const diff = state.difficulty || 'medium';
+  const def = DIFFICULTIES[diff];
+  const radio = document.querySelector(`input[name=difficulty][value="${diff}"]`);
+  if (radio) radio.checked = true;
+  const tag = $('heroBestDiff');
+  const best = bestFor(diff);
+  if (tag) tag.textContent = `${def.name.toUpperCase()}${best ? ' · W' + best : ''}`;
+  const bestEl = $('heroBest');
+  if (bestEl) bestEl.textContent = best;
+  const hud = $('hudDiff');
+  if (hud) {
+    hud.textContent = def.name.toUpperCase();
+    hud.style.color = def.color;
+    hud.classList.remove('hidden');
+  }
 }
 
 // ================================================================ saving
@@ -456,8 +497,11 @@ function prettyAuthError(e) {
 }
 
 function paintHeroStats() {
+  // per-difficulty best first, then any legacy single record
+  const diff = state.difficulty || 'medium';
   const best = $('heroBest');
-  if (best) best.textContent = Math.max(state.bestWave || 0, account.profile?.best_wave || 0);
+  const perDiff = bestFor(diff);
+  if (best) best.textContent = Math.max(perDiff, perDiff ? 0 : Math.max(state.bestWave || 0, account.profile?.best_wave || 0));
   const waves = $('heroWaves');
   if (waves) waves.textContent = WAVES.length;
   const towers = $('heroTowers');
@@ -677,7 +721,9 @@ function applyMapChoice({ restoredMap } = {}) {
 
 function beginGame(restored = null) {
   const map = applyMapChoice({ restoredMap: restored ? restored.map.key : null });
-  state.game = restored || new Game({ mode: state.mode, ...state.cheats, map: map.key });
+  const difficulty = restored ? (restored.diff?.key || readDifficulty()) : readDifficulty();
+  state.difficulty = difficulty;
+  state.game = restored || new Game({ mode: state.mode, ...state.cheats, map: map.key, difficulty });
   applyCheats();
   if (state.mode === 'versus') state.game.role = state.owner === state.name ? 'host' : 'guest';
   if (state.oppRef) state.game.rival = state.oppRef;
@@ -932,7 +978,8 @@ function renderHud(force, dt = 0) {
   if (g.wave > 0) reportWave(g.wave);
   $('hudGold').textContent = state.cheats.infiniteGold ? '∞' : Math.floor(g.gold);
   $('hudLives').textContent = g.lives;
-  $('lifeFill').style.width = Math.max(0, Math.min(100, (g.lives / 20) * 100)) + '%';
+  const maxLives = g.startLives || g.diff?.lives || 20;
+  $('lifeFill').style.width = Math.max(0, Math.min(100, (g.lives / maxLives) * 100)) + '%';
   $('hudScore').textContent = state.score.toLocaleString();
   if (state.score > state.best) {
     state.best = state.score;
@@ -1521,9 +1568,12 @@ function showGameOver(g) {
     <div><span>Kills</span><b>${g.kills}</b></div>
     <div><span>Gold</span><b>${g.goldEarned}</b></div>
     <div><span>Lives</span><b>${g.lives}</b></div>`;
-  net.reportScore(state.mode, won ? WAVES.length : g.wave, g.goldEarned, won ? 'victory' : 'defeat');
+  const reachedWave = won ? WAVES.length : g.wave;
+  const diffKey = g.diff?.key || state.difficulty || 'medium';
+  if (recordBest(diffKey, reachedWave)) toast(`New best on ${DIFFICULTIES[diffKey].name}: wave ${reachedWave}`);
+  net.reportScore(`${state.mode}:${diffKey}`, reachedWave, g.goldEarned, won ? 'victory' : 'defeat');
   if (account.isSignedIn) {
-    account.reportProgress(won ? WAVES.length : g.wave, g.goldEarned, won ? 'victory' : 'defeat')
+    account.reportProgress(reachedWave, g.goldEarned, won ? 'victory' : 'defeat')
       .then(r => {
         if (r && !r.error) {
           state.bestWave = Math.max(state.bestWave, r.best_wave || 0);
@@ -1701,6 +1751,8 @@ function bindGameChrome() {
 }
 
 async function teardownToLobby() {
+  paintDifficultyUI();
+  paintHeroStats();
   if (state.game && !state.game.gameOver) writeSave(state.game, { cloud: 'now' });
   cancelAnimationFrame(state.raf);
   state.game = null;

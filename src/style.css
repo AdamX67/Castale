@@ -968,3 +968,30 @@ p { line-height: 1.55; }
   border: 1px solid rgba(94, 233, 255, 0.4); display: none;
 }
 .zoomTag.show { display: block; }
+
+
+/* ========================== difficulty picker ========================== */
+.diffPick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.diffOpt input { display: none; }
+.diffCard {
+  display: block; height: 100%; padding: 9px 8px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line2); background: rgba(255, 255, 255, 0.02);
+  transition: 0.16s; text-align: center;
+}
+.diffCard b { display: block; font-size: 10.5px; letter-spacing: 0.1em; }
+.diffCard small { display: block; margin-top: 3px; font-size: 9.5px; line-height: 1.3; color: var(--dim2); }
+.diffOpt input:checked + .diffCard { border-color: rgba(255, 207, 122, 0.6); background: rgba(255, 207, 122, 0.08); box-shadow: 0 0 0 1px rgba(255, 207, 122, 0.22); }
+.diffOpt input[value=easy]:checked + .diffCard { border-color: rgba(126, 231, 160, 0.65); background: rgba(126, 231, 160, 0.09); box-shadow: 0 0 0 1px rgba(126, 231, 160, 0.25); }
+.diffOpt input[value=hard]:checked + .diffCard { border-color: rgba(255, 207, 122, 0.7); }
+.diffOpt input[value=nightmare]:checked + .diffCard { border-color: rgba(255, 107, 129, 0.7); background: rgba(255, 107, 129, 0.1); box-shadow: 0 0 0 1px rgba(255, 107, 129, 0.28); }
+.hStatTag { display: block; margin-top: 2px; font-family: var(--mono); font-size: 7.5px; letter-spacing: 0.1em; color: var(--dim2); font-style: normal; }
+.diffChip {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em; padding: 3px 7px; border-radius: 4px;
+  border: 1px solid currentColor; text-transform: uppercase;
+}
+.hudDiff { margin-left: 6px; }
+@media (max-width: 620px) {
+  .diffPick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .diffCard { padding: 8px 6px; }
+  .diffCard small { font-size: 9px; }
+}
