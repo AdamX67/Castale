@@ -24,6 +24,13 @@
 }
 
 * { box-sizing: border-box; }
+/* Buttons in this UI are always styled by a class. Without this reset, any
+   <button> that only gets layout rules keeps the browser's light "buttonface"
+   fill and shows up as a bright white rectangle on the dark panels. */
+button {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0;
+  -webkit-appearance: none; appearance: none;
+}
 html, body {
   margin: 0; min-height: 100%; background: var(--void); color: var(--txt);
   font-family: var(--font); -webkit-font-smoothing: antialiased;
@@ -1228,8 +1235,19 @@ p { line-height: 1.55; }
 }
 
 /* ---- map editor ---------------------------------------------------------- */
-.editorOpt { cursor: pointer; text-align: left; font: inherit; }
-.editorOpt .privacyCard { border-style: dashed; }
+/* This is a real <button> so it can be keyboard-focusable, but it is styled as
+   a card: without the full reset the user agent's white `buttonface` shows
+   through the dark picker as a bright rectangle. */
+.editorOpt {
+  cursor: pointer; text-align: left; font: inherit; color: inherit;
+  display: block; width: 100%; padding: 0; margin: 0;
+  background: none; border: 0; outline: 0;
+  -webkit-appearance: none; appearance: none;
+}
+.editorOpt:focus-visible { outline: 2px solid rgba(126, 231, 255, 0.7); outline-offset: 2px; border-radius: 9px; }
+.editorOpt:focus-visible .privacyCard { border-color: rgba(126, 231, 255, 0.7); }
+.editorOpt .privacyCard { border-style: dashed; background: rgba(255, 255, 255, 0.02); }
+.editorOpt:hover .privacyCard { border-color: rgba(126, 231, 255, 0.5); background: rgba(126, 231, 255, 0.06); }
 .editorSheet { max-width: 720px; }
 .editorBar { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
 .field.inline { display: flex; align-items: center; gap: 8px; flex: 1 0 160px; }
