@@ -835,6 +835,26 @@ export function lockOverlaySprite() {
 }
 
 // pre-render everything the HUD needs, as data URLs
+// square icon panel used by the tower dock: pure art, no baked-in text, so the
+// name can be real DOM text that never gets clipped at small sizes
+export function towerIconDataURL(type, level = 1, { locked = false } = {}) {
+  if (!hasDOM()) return '';
+  const S = 64;
+  const c = surface(S, S);
+  const x = ctx2d(c);
+  const set = towerSprites(type, level);
+  if (!set) return '';
+  x.save();
+  if (locked) x.globalAlpha = 0.45;
+  // platform sits under the turret, like on the board
+  const pw = S * 0.78;
+  x.drawImage(set.platform, (S - pw) / 2, S * 0.34, pw, S * 0.46);
+  const tw = S * 0.62;
+  x.drawImage(set.turret, (S - tw) / 2, S * 0.06, tw, tw);
+  x.restore();
+  return c.toDataURL();
+}
+
 export function buttonDataURL(label, opts) {
   const c = buttonSprite(label, opts);
   return c ? c.toDataURL() : '';

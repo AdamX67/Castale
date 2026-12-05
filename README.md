@@ -13,6 +13,14 @@ npm run dev        # http://localhost:5173
 
 Open the page, pick a name, then choose **Practice solo**, **Create room** or join with a 5-letter code. Share the invite link (`?room=CODE`) with a friend — they land straight in your lobby.
 
+### Tower dock on small screens
+
+The build bar is the busiest part of the HUD, so it adapts rather than shrinking:
+
+- Every tower card shows the atlas art **plus a real DOM name and cost** — the label used to be baked into the sprite image, which got cropped to nothing once the cards were squeezed on a phone.
+- Below 760 px wide (or 620 px tall) the dock becomes a single horizontally scrollable strip of 78 px cards with snap scrolling; picking a tower scrolls it into view. Icons dim and read `LOCKED / WAVE 8` until Rail unlocks.
+- Short landscape phones get a tighter card and the wave counter hides, keeping the board as large as possible.
+
 ### Accounts & room privacy
 
 - **Create an account** from the chip in the lobby header (email + password + callsign). Sessions persist through Supabase auth, so the next visit is already signed in.
