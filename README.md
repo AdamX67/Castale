@@ -270,6 +270,15 @@ It also carries a 64-char SHA-256 `runHash` over `nickname + wave + score + kill
 - **One delegated listener.** Controls injected later (shop cards, admin rows, community maps) animate without re-binding anything.
 - **Reduced motion is honoured on both sides.** The media query neutralises the animations and `wireJelly()` returns early, so a user who asked for stillness gets a plain press.
 
+## Form controls
+
+Both `<button>` and `<input>` get a global reset (`font: inherit`, transparent background, `appearance: none`), because the user-agent's default fill is a light grey/white that glares on this theme. Anything that should look interactive opts back in with a class.
+
+- **Text fields** use `.input` or the labelled `.field` wrapper: a small-caps mono label above a dark inset field, with a violet focus ring. The PIN field is monospaced with wide tracking so four digits read as four digits. `<select>` and the gold-amount number field follow the same treatment.
+- **Autofill** is themed too: Chrome's yellow/white autofill fill is replaced with an inset box shadow in the panel colour, so a saved nickname does not flash white on load.
+- **Native controls keep their own look** — checkboxes and radios opt back into `appearance: auto`, since a fully reset checkbox is invisible.
+- Placeholders use `--dim2` rather than the UA grey, which is unreadable at this contrast.
+
 ## Robustness notes
 
 A few invariants the code now relies on, because breaking them produced bugs that only showed up in play:
