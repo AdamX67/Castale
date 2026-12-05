@@ -164,6 +164,17 @@
           </label>
         </div>
 
+        <button id="btnDaily" class="btn dailyBtn wide">
+          <span class="dailyGlyph">◷</span>
+          <span class="dailyText">
+            <b>DAILY CHALLENGE</b>
+            <small id="dailySub">Two random rules · seeded by today's date</small>
+          </span>
+          <span id="dailyTag" class="dailyTag">DAILY</span>
+        </button>
+
+        <p id="dailyRules" class="dailyRules"></p>
+
         <button id="btnCreate" class="btn primary wide createBtn">CREATE ROOM</button>
 
         <div class="orRule"><span>or join with a code</span></div>
@@ -232,6 +243,8 @@
         <span id="hudDiff" class="diffChip hudDiff">MEDIUM</span>
         <span id="hudCombo" class="comboChip hidden" title="Shatter combo">SHATTER ×0</span>
         <span id="hudState" class="pill">PREP</span>
+        <span id="hudDaily" class="hudFlag daily hidden" title="Daily challenge">DAILY</span>
+        <span id="hudParty" class="hudFlag party hidden" title="Party mode">🐹 PARTY</span>
       </div>
 
       <div class="tbCenter">
@@ -250,6 +263,7 @@
         <button id="btnSound" class="iconBtn" title="Mute (0)">🔊</button>
         <button id="btnMusic" class="iconBtn musicBtn" title="Music (N)">♪</button>
         <button id="btnShops" class="chipBtn" title="Shop (B)">▦ SHOPS <kbd>B</kbd></button>
+        <button id="btnAttacks" class="chipBtn vsOnly hidden" title="Send a wave (A)">⚔ SEND <kbd>A</kbd></button>
         <button class="chipBtn" id="btnProfile" title="Your callsign">👤 <span id="hudProfileName">YOU</span></button>
         <button id="btnSave" class="chipBtn" title="Save (Ctrl+S)">▣ SAVE</button>
         <button id="btnAdmin" class="chipBtn adminChip hidden" title="Admin panel">⚙ ADMIN</button>
@@ -273,6 +287,16 @@
       <button id="chatFab" class="chatFab" aria-label="Open chat">💬<span id="chatBadge" class="badge hidden">0</span></button>
       <div id="playerRows" class="squadChip"></div>
       <div id="raids" class="raidBar hidden"></div>
+
+      <!-- 1v1: the rival's live numbers, fed by the broadcast stream -->
+      <div id="oppBar" class="oppBar hidden" aria-live="polite">
+        <span class="oppTag">RIVAL</span>
+        <b id="oppName" class="oppName">—</b>
+        <span class="oppStat"><span class="oppK">LIVES</span><b id="oppLives">—</b></span>
+        <span class="oppStat"><span class="oppK">WAVE</span><b id="oppWave">—</b></span>
+        <span class="oppStat"><span class="oppK">SCORE</span><b id="oppScore">—</b></span>
+        <span id="oppHint" class="oppHint">waiting…</span>
+      </div>
       <div id="inspectCard" class="inspectCard hidden"></div>
       <div class="waveCtl">
         <button id="btnWave" class="startBtn" title="Start wave (Space)">
@@ -283,6 +307,44 @@
         <button id="btnQuit" class="sqBtn quiet" title="Quit to lobby">✕</button>
       </div>
     </main>
+
+    <!-- commander powers (Q/W/E) — above the dock, one radial cooldown each -->
+    <div id="powerBar" class="powerBar" role="toolbar" aria-label="Commander powers">
+      <span class="powerLabel">COMMANDER</span>
+      <div class="powerBtns" id="powerBtns">
+        <button class="powerBtn" data-power="emp" title="Orbital EMP — Q">
+          <span class="pwRing" aria-hidden="true"></span>
+          <span class="pwGlyph">◈</span>
+          <span class="pwKey">Q</span>
+          <span class="pwCd"></span>
+        </button>
+        <button class="powerBtn" data-power="overclock" title="Overclock Surge — W">
+          <span class="pwRing" aria-hidden="true"></span>
+          <span class="pwGlyph">⚡</span>
+          <span class="pwKey">W</span>
+          <span class="pwCd"></span>
+        </button>
+        <button class="powerBtn" data-power="scrap" title="Scrap Magnet — E">
+          <span class="pwRing" aria-hidden="true"></span>
+          <span class="pwGlyph">◎</span>
+          <span class="pwKey">E</span>
+          <span class="pwCd"></span>
+        </button>
+      </div>
+      <span id="powerHint" class="powerHint">Q · W · E</span>
+    </div>
+
+    <!-- 1v1 send-a-wave drawer -->
+    <aside id="attackDrawer" class="attackDrawer" aria-label="Send a wave">
+      <header class="attackHead">
+        <h4>SEND A WAVE</h4>
+        <button id="attackClose" class="iconBtn">✕</button>
+      </header>
+      <p class="muted tiny">Spend gold to hit the rival's core and raise your own income every wave.</p>
+      <div id="attackList" class="attackList"></div>
+      <p id="attackIncome" class="attackIncome">INCOME <b>+0</b>/wave</p>
+      <p id="attackMsg" class="formError"></p>
+    </aside>
 
     <!-- shop dock + hotkeys -->
     <div id="charmBar" class="charmBar hidden"></div>
@@ -384,6 +446,17 @@
     </div>
   </div>
 </section>
+
+<!-- ================= ROGUELIKE DRAFT ================= -->
+<div id="draftModal" class="overlay hidden">
+  <div class="draftSheet" role="dialog" aria-label="Choose an upgrade">
+    <p class="draftKicker">MEGA BOSS DEFEATED</p>
+    <h2 class="draftTitle">CHOOSE ONE CARD</h2>
+    <p class="muted small center">It lasts for the rest of this run.</p>
+    <div id="draftCards" class="draftCards"></div>
+    <p id="draftFoot" class="muted tiny center">Card 1 of 5 this run</p>
+  </div>
+</div>
 
 <!-- ==================== RESULTS ==================== -->
 <section id="screen-over" class="screen hidden">

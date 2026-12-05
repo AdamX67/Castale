@@ -136,15 +136,128 @@ export class Renderer {
     this.drawBackdrop(ctx);
     this.drawLane(ctx);
     this.drawPathPulses(ctx);
+    this.drawPuddles(ctx, game);
+    this.drawPad(ctx, game);
     this.drawSockets(ctx, game);
     this.drawTethers(ctx, game);
     this.drawTowers(ctx, game, dt);
+    this.drawRelic(ctx, game);
     this.drawProjectiles(ctx, game);
     this.drawEnemies(ctx, game);
     game.particles.draw(ctx);
     this.drawCore(ctx, game);
     this.drawFx(ctx, game);
     this.drawGhost(ctx, game);
+    // fog sits above everything the player needs to see, by design
+    this.drawFog(ctx, game);
+  }
+
+  // ---- expansion visuals ---------------------------------------------------
+  // Burning plasma left by a THERMITE card. Drawn under the units so it reads
+  // as something on the ground rather than a screen-space effect.
+  drawPuddles(ctx, game) {
+    if (!game.puddles?.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of game.puddles) {
+      const a = Math.max(0, Math.min(1, p.life / (p.maxLife || 1)));
+      const r = TILE * 1.1 * (0.75 + 0.25 * Math.sin(p.life * 6));
+      const grd = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, r);
+      grd.addColorStop(0, `rgba(255,196,120,${0.30 * a})`);
+      grd.addColorStop(0.55, `rgba(255,120,60,${0.18 * a})`);
+      grd.addColorStop(1, 'rgba(120,30,10,0)');
+      ctx.fillStyle = grd;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // The relic: a cracked tile that is easy to walk past, and unmistakable
+  // once it has been hit a few times.
+  drawRelic(ctx, game) {
+    const relic = game.relic;
+    if (!relic || relic.found) return;
+    const c = MAP.current.centre(relic.x, relic.y);
+    const pulse = 0.5 + 0.5 * Math.sin(this.t * 2.2);
+    const hits = Math.min(1, (relic.hits || 0) / 5);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.25 + pulse * 0.12 + hits * 0.3;
+    const r = TILE * (0.42 + hits * 0.12);
+    const grd = ctx.createRadialGradient(c.x, c.y, 1, c.x, c.y, r);
+    grd.addColorStop(0, 'rgba(255,236,190,0.85)');
+    grd.addColorStop(1, 'rgba(255,180,80,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, TAU); ctx.fill();
+    ctx.restore();
+
+    // the rock itself: a polygon with a crack that widens as it is hit
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.strokeStyle = `rgba(255,226,164,${0.35 + hits * 0.45})`;
+    ctx.lineWidth = 1 + hits * 1.4;
+    ctx.beginPath();
+    const sides = 6;
+    for (let i = 0; i <= sides; i++) {
+      const a = (i / sides) * TAU - Math.PI / 2;
+      const rr2 = TILE * 0.30;
+      const px = Math.cos(a) * rr2, py = Math.sin(a) * rr2;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    if (hits > 0) {
+      ctx.strokeStyle = `rgba(255,150,90,${hits})`;
+      ctx.beginPath();
+      ctx.moveTo(-TILE * 0.16, -TILE * 0.18);
+      ctx.lineTo(-TILE * 0.02, 0);
+      ctx.lineTo(-TILE * 0.09, TILE * 0.14);
+      ctx.lineTo(TILE * 0.12, TILE * 0.2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // The +25% overcharge pad the relic leaves behind.
+  drawPad(ctx, game) {
+    const pad = game.pad;
+    if (!pad) return;
+    const c = MAP.current.centre(pad.x, pad.y);
+    const pulse = 0.5 + 0.5 * Math.sin(this.t * 1.7);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.28 + pulse * 0.14;
+    const r = TILE * 3;
+    const grd = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, r);
+    grd.addColorStop(0, 'rgba(255,214,120,0.30)');
+    grd.addColorStop(0.7, 'rgba(255,150,60,0.10)');
+    grd.addColorStop(1, 'rgba(255,120,0,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.4 + pulse * 0.2;
+    ctx.strokeStyle = 'rgba(255,226,164,0.8)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(c.x, c.y, TILE * 0.55, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  // FOG JAMMER: the grid goes dark, but the player's own towers stay legible
+  // so sabotage never feels like a broken renderer.
+  drawFog(ctx, game) {
+    const t = game.fogT || 0;
+    if (t <= 0) return;
+    const a = Math.min(0.82, t * 0.6);
+    ctx.save();
+    ctx.fillStyle = `rgba(6,10,20,${a})`;
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const tw of game.towers) {
+      const grd = ctx.createRadialGradient(tw.px, tw.py, 2, tw.px, tw.py, TILE * 1.6);
+      grd.addColorStop(0, `rgba(126,231,255,${0.18 * Math.min(1, t)})`);
+      grd.addColorStop(1, 'rgba(126,231,255,0)');
+      ctx.fillStyle = grd;
+      ctx.beginPath(); ctx.arc(tw.px, tw.py, TILE * 1.6, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
   }
 
   // ------------------------------------------------------------- backdrop
@@ -564,6 +677,50 @@ export class Renderer {
         ctx.strokeStyle = 'rgba(168,85,247,0.45)';
         ctx.lineWidth = 7;
         ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, TAU); ctx.stroke();
+        ctx.restore();
+      } else if (e.kind === 'shockwave') {
+        // ORBITAL EMP: a thick cyan ring that expands past its radius and a
+        // bright core, so the player can see exactly what was caught.
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const grow = 1 - a;                       // 0 at impact, 1 at the end
+        const r = (e.r || TILE * 3) * (0.25 + grow * 0.95);
+        ctx.globalAlpha = a * 0.85;
+        ctx.strokeStyle = 'rgba(111,227,255,0.95)';
+        ctx.lineWidth = 3 + a * 5;
+        ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, TAU); ctx.stroke();
+        ctx.globalAlpha = a * 0.35;
+        ctx.strokeStyle = 'rgba(200,248,255,0.8)';
+        ctx.lineWidth = 14 * a;
+        ctx.beginPath(); ctx.arc(e.x, e.y, r * 0.86, 0, TAU); ctx.stroke();
+        const grd = ctx.createRadialGradient(e.x, e.y, 1, e.x, e.y, r * 0.8);
+        grd.addColorStop(0, `rgba(200,250,255,${0.5 * a})`);
+        grd.addColorStop(1, 'rgba(40,140,190,0)');
+        ctx.fillStyle = grd;
+        ctx.beginPath(); ctx.arc(e.x, e.y, r * 0.8, 0, TAU); ctx.fill();
+        ctx.restore();
+      } else if (e.kind === 'frozen') {
+        // ABSOLUTE ZERO: a block of ice around the victim
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a * 0.8;
+        ctx.fillStyle = 'rgba(190,240,255,0.5)';
+        ctx.strokeStyle = 'rgba(235,252,255,0.9)';
+        ctx.lineWidth = 1.4;
+        const s = TILE * 0.34 * (1 + (1 - a) * 0.25);
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y - s); ctx.lineTo(e.x + s * 0.8, e.y);
+        ctx.lineTo(e.x, e.y + s); ctx.lineTo(e.x - s * 0.8, e.y);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      } else if (e.kind === 'overclock') {
+        // a golden wash over the whole board while the surge is up
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.5 + 0.5 * Math.sin(this.t * 7);
+        ctx.globalAlpha = a * (0.05 + pulse * 0.045);
+        ctx.fillStyle = '#ffcf7a';
+        ctx.fillRect(0, 0, this.w, this.h);
         ctx.restore();
       } else if (e.kind === 'blink') {
         ctx.save();

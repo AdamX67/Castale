@@ -1404,3 +1404,200 @@ p { line-height: 1.55; }
   color: #ffe9a8; font: 700 13px var(--mono, monospace); text-align: center;
 }
 .goldRow .btn { flex: 1; }
+
+/* ===================================================================
+   GAMEPLAY EXPANSION — commander powers, draft cards, 1v1 HUD & drawer,
+   daily challenge. Everything below inherits the neon/gold theme; no
+   control here falls back to the user-agent fill.
+   =================================================================== */
+
+/* ---- commander power bar ------------------------------------------ */
+.powerBar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 16px 0;
+  background: linear-gradient(180deg, rgba(9, 12, 24, 0) 0%, rgba(9, 12, 24, 0.9) 100%);
+}
+.powerLabel {
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.18em;
+  color: var(--dim2); text-transform: uppercase;
+}
+.powerBtns { display: flex; gap: 10px; }
+.powerBtn {
+  position: relative; width: 48px; height: 48px; flex: 0 0 auto;
+  display: grid; place-items: center;
+  border-radius: 14px; cursor: pointer;
+  background: radial-gradient(circle at 50% 30%, rgba(126, 231, 255, 0.16), rgba(11, 15, 29, 0.96) 70%);
+  border: 1px solid var(--line);
+  color: var(--txt);
+  transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+}
+.powerBtn .pwGlyph { font-size: 19px; color: var(--cyan); filter: drop-shadow(0 0 6px rgba(126,231,255,0.6)); }
+.powerBtn[data-power="overclock"] .pwGlyph { color: var(--amber); filter: drop-shadow(0 0 6px rgba(255,207,122,0.6)); }
+.powerBtn[data-power="scrap"] .pwGlyph { color: #ffd166; filter: drop-shadow(0 0 6px rgba(255,209,102,0.6)); }
+.powerBtn .pwKey {
+  position: absolute; top: 3px; left: 5px;
+  font-family: var(--mono); font-size: 9px; color: var(--dim2);
+}
+/* the radial cooldown: a conic sweep that only covers the spent part */
+.powerBtn .pwRing {
+  position: absolute; inset: -1px; border-radius: 14px; pointer-events: none;
+  background: conic-gradient(from 0deg, rgba(8, 11, 22, 0.92) var(--cd, 0deg), transparent var(--cd, 0deg));
+  opacity: 0; transition: opacity 0.2s;
+}
+.powerBtn.cooling .pwRing { opacity: 1; }
+.powerBtn .pwCd {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-family: var(--mono); font-size: 12px; font-weight: 700;
+  color: #c9d4ff; opacity: 0;
+}
+.powerBtn.cooling .pwCd { opacity: 1; }
+.powerBtn.cooling { border-color: rgba(126, 132, 200, 0.12); }
+.powerBtn.cooling .pwGlyph { opacity: 0.35; filter: none; }
+.powerBtn.ready { border-color: rgba(126, 231, 255, 0.5); box-shadow: 0 0 0 1px rgba(126,231,255,0.12), 0 0 18px rgba(126,231,255,0.16); }
+.powerBtn.ready:hover { transform: translateY(-2px); box-shadow: 0 6px 22px rgba(126,231,255,0.24); }
+.powerBtn.aiming { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(255,207,122,0.35), 0 0 22px rgba(255,207,122,0.3); animation: pwPulse 1s ease-in-out infinite; }
+.powerBtn:disabled { cursor: default; }
+@keyframes pwPulse { 50% { box-shadow: 0 0 0 5px rgba(255,207,122,0.10), 0 0 26px rgba(255,207,122,0.4); } }
+.powerHint { font-family: var(--mono); font-size: 10px; color: var(--dim2); letter-spacing: 0.08em; }
+.powerHint.armed { color: var(--amber); }
+@media (max-width: 700px) {
+  .powerBar { padding: 6px 10px 0; gap: 8px; }
+  .powerBtn { width: 42px; height: 42px; border-radius: 12px; }
+  .powerLabel, .powerHint { display: none; }
+}
+
+/* ---- 1v1 opponent bar --------------------------------------------- */
+.oppBar {
+  position: absolute; top: 12px; right: 12px; z-index: 6;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; border-radius: 12px;
+  background: rgba(10, 14, 27, 0.92);
+  border: 1px solid rgba(255, 107, 129, 0.32);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45), 0 0 22px rgba(255, 107, 129, 0.10);
+  backdrop-filter: blur(6px);
+  max-width: min(52vw, 420px);
+}
+.oppTag { font-family: var(--mono); font-size: 9px; letter-spacing: 0.16em; color: var(--red); }
+.oppName { font-size: 13px; color: var(--txt); max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oppStat { display: flex; align-items: baseline; gap: 4px; }
+.oppK { font-family: var(--mono); font-size: 9px; color: var(--dim2); letter-spacing: 0.1em; }
+.oppStat b { font-family: var(--mono); font-size: 13px; color: var(--cyan); }
+.oppBar.dying .oppStat b { color: var(--red); }
+.oppHint { font-family: var(--mono); font-size: 10px; color: var(--dim2); }
+@media (max-width: 760px) {
+  .oppBar { top: 6px; right: 6px; padding: 6px 8px; gap: 7px; max-width: 68vw; }
+  .oppName { max-width: 72px; }
+}
+
+/* ---- send-a-wave drawer ------------------------------------------- */
+.attackDrawer {
+  position: fixed; right: 0; bottom: 0; z-index: 40;
+  width: min(340px, 92vw);
+  transform: translateX(105%);
+  transition: transform 0.24s cubic-bezier(.22,.9,.28,1);
+  background: linear-gradient(180deg, rgba(13, 17, 32, 0.99), rgba(8, 11, 22, 0.99));
+  border: 1px solid var(--line); border-right: 0; border-bottom: 0;
+  border-radius: 16px 0 0 0;
+  box-shadow: -18px 0 50px rgba(0, 0, 0, 0.55);
+  padding: 14px 16px 18px;
+}
+.attackDrawer.open { transform: translateX(0); }
+.attackHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.attackHead h4 { margin: 0; font-size: 13px; letter-spacing: 0.12em; color: var(--amber); }
+.attackList { display: grid; gap: 8px; margin: 10px 0; }
+.attackCard {
+  display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 10px;
+  padding: 9px 10px; border-radius: 11px; cursor: pointer; text-align: left;
+  background: rgba(17, 22, 41, 0.9); border: 1px solid var(--line2);
+  color: var(--txt); transition: border-color 0.15s, transform 0.12s, background 0.15s;
+}
+.attackCard:hover:not(:disabled) { border-color: rgba(255, 207, 122, 0.5); transform: translateX(-2px); background: rgba(24, 30, 54, 0.95); }
+.attackCard:disabled { opacity: 0.45; cursor: default; }
+.atkGlyph { font-size: 17px; text-align: center; }
+.atkName { display: block; font-size: 12px; letter-spacing: 0.05em; }
+.atkDesc { display: block; font-size: 10.5px; color: var(--dim); line-height: 1.35; }
+.atkCost { font-family: var(--mono); font-size: 12px; color: var(--amber); white-space: nowrap; }
+.atkCost small { display: block; font-size: 9px; color: var(--green); text-align: right; }
+.attackIncome { font-family: var(--mono); font-size: 11px; color: var(--dim); margin: 6px 0 0; }
+.attackIncome b { color: var(--green); }
+.attackCard:disabled .pwGlyph { opacity: 0; }
+
+/* ---- roguelike draft cards ---------------------------------------- */
+.draftSheet {
+  width: min(880px, 94vw); padding: 22px 22px 18px;
+  background: radial-gradient(circle at 50% 0%, rgba(142, 124, 255, 0.16), transparent 60%), rgba(9, 12, 24, 0.98);
+  border: 1px solid rgba(142, 124, 255, 0.32);
+  border-radius: 18px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.7), 0 0 60px rgba(142, 124, 255, 0.14);
+}
+.draftKicker { font-family: var(--mono); font-size: 10px; letter-spacing: 0.24em; color: var(--amber); text-align: center; margin: 0; }
+.draftTitle { text-align: center; margin: 4px 0 2px; font-size: 24px; letter-spacing: 0.08em; }
+.draftCards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 16px 0 10px; }
+@media (max-width: 720px) { .draftCards { grid-template-columns: 1fr; gap: 10px; } }
+.draftCard {
+  position: relative; cursor: pointer; text-align: left;
+  padding: 16px 14px 14px; border-radius: 14px; min-height: 168px;
+  display: flex; flex-direction: column; gap: 8px;
+  color: var(--txt);
+  background:
+    linear-gradient(160deg, rgba(142, 124, 255, 0.14), rgba(11, 15, 29, 0.98) 55%),
+    repeating-linear-gradient(115deg, rgba(255,255,255,0.03) 0 2px, transparent 2px 7px);
+  border: 1px solid rgba(142, 124, 255, 0.34);
+  transition: transform 0.16s, box-shadow 0.18s, border-color 0.18s;
+  overflow: hidden;
+}
+.draftCard::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.13) 48%, transparent 60%);
+  transform: translateX(-120%); transition: transform 0.5s;
+}
+.draftCard:hover, .draftCard:focus-visible {
+  transform: translateY(-4px) scale(1.015);
+  border-color: rgba(126, 231, 255, 0.7);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 30px rgba(126, 231, 255, 0.22);
+}
+.draftCard:hover::after { transform: translateX(120%); }
+.draftCard.picked { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(255,207,122,0.4), 0 0 34px rgba(255,207,122,0.3); }
+.draftGlyph { font-size: 26px; line-height: 1; }
+.draftName { font-family: var(--mono); font-size: 12.5px; letter-spacing: 0.1em; color: var(--cyan); }
+.draftDesc { font-size: 12px; color: var(--dim); line-height: 1.5; }
+.draftRibbon {
+  margin-top: auto; font-family: var(--mono); font-size: 9px; letter-spacing: 0.18em;
+  color: var(--dim2);
+}
+
+/* ---- daily challenge button --------------------------------------- */
+.dailyBtn {
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  margin-bottom: 6px;
+  background: linear-gradient(100deg, rgba(255, 207, 122, 0.14), rgba(17, 22, 41, 0.96) 60%);
+  border: 1px solid rgba(255, 207, 122, 0.36);
+}
+.dailyBtn:hover { border-color: rgba(255, 207, 122, 0.7); }
+.dailyGlyph { font-size: 20px; color: var(--amber); }
+.dailyText { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.dailyText b { font-size: 12.5px; letter-spacing: 0.09em; color: var(--amber); }
+.dailyText small { font-size: 10.5px; color: var(--dim); }
+.dailyTag {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em;
+  padding: 3px 7px; border-radius: 6px;
+  color: #1b1208; background: var(--amber);
+}
+.dailyRules { font-size: 11px; color: var(--dim); margin: 0 0 12px; line-height: 1.5; }
+.dailyRules b { color: var(--cyan); }
+
+/* ---- daily / party chips in the game HUD -------------------------- */
+.hudFlag {
+  font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.1em;
+  padding: 3px 8px; border-radius: 6px; margin-left: 6px;
+  border: 1px solid transparent; white-space: nowrap;
+}
+.hudFlag.daily { color: var(--amber); border-color: rgba(255,207,122,0.4); background: rgba(255,207,122,0.08); }
+.hudFlag.party { color: var(--pink); border-color: rgba(255,154,213,0.4); background: rgba(255,154,213,0.08); }
+.hudFlag.relic { color: var(--green); border-color: rgba(126,231,160,0.4); background: rgba(126,231,160,0.08); }
+
+/* versus-only controls */
+.vsOnly { display: none; }
+body.vs .vsOnly { display: inline-flex; align-items: center; gap: 4px; }
+body.aiming-power #board { cursor: crosshair; }
+body.party .boardStage { filter: saturate(1.12); }

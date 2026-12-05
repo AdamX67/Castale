@@ -28,7 +28,10 @@ export const BADGES = {
   firstboss:     { key: 'firstboss',     name: 'First Boss Slain', glyph: '☠', color: '#ff6b81', desc: 'Take down a Warlord.' },
   shattermaster: { key: 'shattermaster', name: 'Shatter Master',  glyph: '✳', color: '#9fe4ff', desc: 'Land 25 SHATTER reactions.' },
   maparchitect:  { key: 'maparchitect',  name: 'Map Architect',   glyph: '▦', color: '#ffcf7a', desc: 'Publish a map to the community.' },
-  wave20:        { key: 'wave20',        name: 'Wave 20 Legend',  glyph: '★', color: '#ffd166', desc: 'Reach wave 20.' }
+  wave20:        { key: 'wave20',        name: 'Wave 20 Legend',  glyph: '★', color: '#ffd166', desc: 'Reach wave 20.' },
+  // awarded by castale_versus_win, never by the browser: a 1v1 win that the
+  // server decided, which is why the badge cannot be faked from the client
+  versuschamp:   { key: 'versuschamp',   name: '1v1 Champion',    glyph: '⚔', color: '#ff8d9e', desc: 'Win a 1v1 Versus battle.' }
 };
 export const BADGE_ORDER = ['rookie', 'firstboss', 'shattermaster', 'maparchitect', 'wave20'];
 
