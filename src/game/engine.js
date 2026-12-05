@@ -825,6 +825,9 @@ export class Game {
   }
 
   receiveRaid(kind) {
+    // a raid arrives over the network: an unknown kind would be queued and
+    // then dereferenced (RAID_SENDERS[kind].groups) when it resolves
+    if (!RAID_SENDERS[kind]) return { ok: false, msg: 'Unknown raid' };
     this.pendingRaids.push({ kind });
     this.post('banner', '⚔ Incoming raid: ' + (RAID_SENDERS[kind]?.label || kind), 11 * TILE, 3 * TILE);
   }
@@ -846,21 +849,40 @@ export class Game {
 
   static fromSave(data) {
     const g = new Game({ mode: data.mode, map: data.map || MAP.current.key, difficulty: data.difficulty });
-    g.gold = data.gold; g.goldEarned = data.goldEarned ?? 0; g.lives = data.lives;
-    g.wave = data.wave ?? 0; g.waveState = data.waveState === 'running' ? 'prep' : (data.waveState || 'prep');
-    g.countdown = data.waveState === 'running' ? 16 : (data.countdown ?? 16);
-    g.kills = data.kills ?? 0; g.leaks = data.leaks ?? 0; g.time = data.time ?? 0;
-    g.startedAt = data.startedAt;
-    for (const c of data.charms || []) g.charms.add(c);
-    for (const t of data.towers || []) {
-      const tower = new Tower({ id: nextId(), x: t.x, y: t.y, type: t.type, level: t.level ?? 0 });
-      tower.spent = t.spent ?? 0;
+    // A save can outlive a build, be hand-edited, or be half-written when the
+    // tab died. Coerce every number and fall back to the starting values, so a
+    // damaged save resumes instead of producing NaN gold or negative lives.
+    const num = (v, fallback = 0) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : fallback;
+    };
+    g.gold = Math.max(0, num(data.gold, g.gold));
+    g.goldEarned = Math.max(0, num(data.goldEarned, 0));
+    g.lives = Math.max(1, num(data.lives, g.startLives || START_LIVES));
+    g.wave = Math.max(0, Math.floor(num(data.wave, 0)));
+    g.waveState = 'prep';
+    g.countdown = 16;
+    g.kills = Math.max(0, Math.floor(num(data.kills, 0)));
+    g.leaks = Math.max(0, Math.floor(num(data.leaks, 0)));
+    g.time = Math.max(0, num(data.time, 0));
+    g.startedAt = num(data.startedAt, Date.now());
+    for (const c of Array.isArray(data.charms) ? data.charms : []) {
+      if (CHARMS[c]) g.charms.add(c);
+    }
+    const towers = Array.isArray(data.towers) ? data.towers : [];
+    for (const t of towers) {
+      if (!t || typeof t !== 'object') continue;
+      const type = TOWER_ALIASES[t.type] || t.type;
+      const x = Math.floor(num(t.x, -1)), y = Math.floor(num(t.y, -1));
+      if (!TOWERS[type] || x < 0 || y < 0 || x >= COLS || y >= ROWS) continue;
+      if (g.towers.some(o => o.x === x && o.y === y)) continue;   // one tower per tile
+      const level = Math.min(2, Math.max(0, Math.floor(num(t.level, 0))));
+      const tower = new Tower({ id: nextId(), x, y, type, level });
+      tower.spent = Math.max(0, num(t.spent, 0));
       g.towers.push(tower);
     }
     // a resumed run continues in the prep phase of the wave it stopped on
     g.wave = Math.max(0, g.wave - (data.waveState === 'running' ? 1 : 0));
-    g.waveState = 'prep';
-    g.countdown = 16;
     return g;
   }
 

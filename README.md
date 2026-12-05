@@ -263,6 +263,17 @@ Scores are not taken on trust. The live numbers — `score`, `gold`, `wavesClear
 
 It also carries a 64-char SHA-256 `runHash` over `nickname + wave + score + kills + NEON_TD_SALT_2026`. The server recomputes that hash in Postgres (`extensions.digest`), re-applies the same four rules, and writes the row with `verified = true` — a tampered client fails with `Run signature mismatch`.
 
+## Robustness notes
+
+A few invariants the code now relies on, because breaking them produced bugs that only showed up in play:
+
+- **Entities stay typed.** A co-op guest rebuilds towers and enemies from the host's snapshot with `new Tower(...)` / `new Enemy(...)`, never as plain objects — the renderer calls `t.draw()` / `e.draw()` on the very next frame, and a snapshot only carries the fields the host serialises.
+- **Snapshots are untrusted.** Every number in a remote snapshot is coerced and clamped, unknown `waveState` values are ignored, and malformed rows are dropped rather than spread into the game.
+- **One simulator.** In co-op only the host ticks the engine; a guest's board mirrors the host's. A versus guest still simulates its own side. Leaving a room clears the guest seat, so the next solo run is not a mirror of a host that no longer exists.
+- **Saved runs are repaired, not trusted.** `Game.fromSave()` coerces every number, clamps lives to at least 1 and gold to at least 0, ignores towers with unknown types / duplicate or out-of-bounds tiles, and survives a save that is missing half its fields.
+- **Persisted state is rebuilt.** `meta` and the settings in `localStorage` are revalidated on load: unknown skins fall back to neon, unearned badges are unequipped, `owned` is a list of real skin keys, and gems are never negative.
+- **`Number(null)` is 0.** Any "remembered setting" read checks for an unset key before converting, or a first-time player silently starts at zero.
+
 ## Architecture
 
 ```

@@ -40,7 +40,8 @@ class Music {
     this.ctx = null;
     this.bus = null;
     this.enabled = localStorage.getItem(MUSIC_KEY) !== '0';
-    this.volume = Math.min(1, Math.max(0, Number(localStorage.getItem(MUSIC_VOL_KEY) ?? 45) / 100));
+    const stored = Number(localStorage.getItem(MUSIC_VOL_KEY) ?? 45);
+    this.volume = Number.isFinite(stored) ? Math.min(1, Math.max(0, stored / 100)) : 0.45;
     this.scene = 'menu';       // 'menu' | 'game' | 'boss' | 'off'
     this._timer = null;
     this._nextTime = 0;
