@@ -1,6 +1,7 @@
 import './style.css';
 import { Game, posAlongPath } from './game/engine.js';
 import { Renderer } from './game/render.js';
+import { Tower, Enemy } from './game/entities.js';
 import { sfx } from './audio.js';
 import { music } from './music.js';
 import { meta, SKINS } from './meta.js';
@@ -22,8 +23,15 @@ const el = (tag, cls, html) => {
   return n;
 };
 
+// localStorage can hold anything a previous build, a user or a half-written
+// shutdown left behind, so numbers are read through here rather than Number().
+function storedNum(key, fallback = 0) {
+  const n = Number(localStorage.getItem(key));
+  return Number.isFinite(n) ? n : fallback;
+}
+
 const state = {
-  name: localStorage.getItem('castale.name') || '',
+  name: (localStorage.getItem('castale.name') || '').slice(0, 16),
   mode: 'solo',
   roomCode: null,
   isHost: true,
@@ -39,16 +47,16 @@ const state = {
   link: 'offline',
   speed: 1,
   muted: false,
-  best: Number(localStorage.getItem('castale.best') || 0),
+  best: Math.max(0, storedNum('castale.best')),
   score: 0,
   unlocks: { rail: false },
-  bestWave: Number(localStorage.getItem('castale.bestWave') || 0),
+  bestWave: Math.max(0, storedNum('castale.bestWave')),
   roomPublic: true,
   authMode: 'signin',
   roomIsPublic: true,
   isAdmin: false,
   cheats: { infiniteGold: false, godMode: false },
-  difficulty: localStorage.getItem('castale.difficulty') || 'medium'
+  difficulty: DIFFICULTIES[localStorage.getItem('castale.difficulty')] ? localStorage.getItem('castale.difficulty') : 'medium'
 };
 
 // ================================================================== landing
@@ -206,7 +214,7 @@ function readDifficulty() {
 }
 
 function bestFor(diff) {
-  return Number(localStorage.getItem('castale.best.' + diff) || 0);
+  return Math.max(0, Math.floor(storedNum('castale.best.' + diff)));
 }
 
 function recordBest(diff, wave) {
@@ -659,6 +667,8 @@ function wireNet() {
       if (state.game) state.game.rival = snap;
       return;
     }
+    // Only a guest mirrors the host. Running this on the host would overwrite
+    // its own authoritative board (and a slow poll could roll it backwards).
     if (state.isHost || !snap) return;
     if (!state.game) beginGame();
     applyRemoteState(snap);
@@ -667,7 +677,8 @@ function wireNet() {
   net.onAction = act => {
     if (act.by === state.name) return;
     if (act.type === 'start') {
-      if (!state.game) beginGame();
+      // the host already has the run; a guest only needs it if it is missing
+      if (!state.game && !state.isHost) beginGame();
       return;
     }
     if (act.type === 'requestSync') {
@@ -702,8 +713,11 @@ function wireNet() {
     if (act.type === 'sell') g.sell(act.id);
     if (act.type === 'startWave') g.startWave();
     if (act.type === 'sendGold') {
-      // the sender's gold already left their book once; the host only credits
-      const n = Math.max(1, Math.floor(act.amount || 0));
+      // The sender's gold already left their book once; the host only credits
+      // the net amount. The cap is re-applied here because an action arrives
+      // over the wire and a guest could otherwise mint gold.
+      const n = Math.floor(Number(act.amount) || 0);
+      if (!(n >= 10 && n <= 300)) return;
       const fee = Math.max(1, Math.round(n * 0.10));
       g.gold += Math.max(1, n - fee);
       g.post('float', `${act.by} sent ${n - fee}g`, 11 * TILE, 8 * TILE);
@@ -759,6 +773,12 @@ function beginGame(restored = null, opts = {}) {
   state.game = restored || new Game({ mode: state.mode, ...state.cheats, map: map.key, difficulty });
   applyCheats();
   if (state.mode === 'versus') state.game.role = state.owner === state.name ? 'host' : 'guest';
+  if (!state.roomCode) {
+    // a solo run has no room, so it can never be a mirror of anyone
+    state.isHost = true;
+    state.owner = state.name;
+    state.oppRef = null;
+  }
   if (state.oppRef) state.game.rival = state.oppRef;
   state.selected = null;
   state.uiPaused = false;
@@ -778,7 +798,9 @@ function beginGame(restored = null, opts = {}) {
   renderRaids();
   state.score = 0;
   state.speed = 1;
-  setZoom(Number(localStorage.getItem('castale.zoom') || 100));
+  // clamp the stored zoom: a corrupt or 0 value would collapse the board
+  const savedZoom = storedNum('castale.zoom', 100);
+  setZoom([100, 150, 200].includes(savedZoom) ? savedZoom : 100);
   $('hudName').textContent = (state.name || 'YOU').toUpperCase();
   $('hudBest').textContent = state.best;
   $('btnSpeed').classList.remove('on');
@@ -807,9 +829,13 @@ function loop() {
   const g = state.game;
   if (!g) return;
 
-  if (!state.uiPaused && !g.gameOver) {
+  // In co-op only the host simulates; a guest's board is a mirror of the host
+  // state. Ticking both meant the two boards disagreed and the guest's own
+  // towers fired shots that never existed on the host.
+  const mirror = !!state.roomCode && !state.isHost && state.mode !== 'versus';
+  if (!state.uiPaused && !g.gameOver && !mirror) {
     const steps = state.speed > 1 ? 2 : 1;
-    for (let i = 0; i < steps; i++) if (!g.gameOver) g.tick(state.speed > 1 ? dt : dt);
+    for (let i = 0; i < steps; i++) if (!g.gameOver) g.tick(dt);
   }
   state.score = g.kills * 10 + Math.max(0, g.wave - 1) * 120 + Math.floor(g.goldEarned);
   runTracker.sync({
@@ -928,8 +954,11 @@ function toggleZoom() {
   const board = $('board');
   if (!stage || !board) return;
   const steps = [100, 150, 200];
-  const cur = Number(localStorage.getItem('castale.zoom') || 100);
-  const next = steps[(steps.indexOf(cur) + 1) % steps.length];
+  const cur = Number(storedNum('castale.zoom', 100));
+  const at = steps.indexOf(cur);
+  // an unknown stored zoom counted as -1, so the first tap appeared to jump
+  // backwards to 100% instead of moving up a step
+  const next = at === -1 ? 150 : steps[(at + 1) % steps.length];
   setZoom(next);
 }
 
@@ -971,36 +1000,61 @@ function placeTower(x, y, rawType) {
 
 function applyRemoteState(snap) {
   const g = state.game;
-  if (!g || !snap) return;
-  g.gold = snap.gold; 
-  g.lives = snap.lives; 
-  g.wave = snap.wave;
-  g.waveState = snap.waveState; 
-  g.countdown = snap.countdown;
-  g.kills = snap.kills; 
-  g.leaks = snap.leaks;
-  g.time = snap.time || g.time;
+  if (!g || !snap || typeof snap !== 'object') return;
+  // A snapshot arrives over the network (broadcast or a polled row), so it is
+  // untrusted: a truncated frame used to make gold/lives NaN, and a missing
+  // arrays field threw inside the game loop and froze the board.
+  const num = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  g.gold = Math.max(0, num(snap.gold, g.gold));
+  g.lives = Math.max(0, num(snap.lives, g.lives));
+  g.wave = Math.max(0, Math.floor(num(snap.wave, g.wave)));
+  if (snap.waveState === 'prep' || snap.waveState === 'running') g.waveState = snap.waveState;
+  g.countdown = num(snap.countdown, g.countdown);
+  g.kills = Math.max(0, Math.floor(num(snap.kills, g.kills)));
+  g.leaks = Math.max(0, Math.floor(num(snap.leaks, g.leaks)));
+  g.time = Math.max(0, num(snap.time, g.time));
 
+  const towerRows = Array.isArray(snap.towers) ? snap.towers : [];
   const existing = new Map(g.towers.map(t => [t.id, t]));
-  g.towers = snap.towers.map(([id, x, y, type, level]) => {
-    const prev = existing.get(id);
-    return {
-      id, x, y, type, level,
-      px: x * TILE + TILE / 2, py: y * TILE + TILE / 2,
-      cd: prev?.cd || 0, angle: prev?.angle ?? -Math.PI / 2, spent: 0
-    };
-  });
+  // Towers must stay real Tower instances: the renderer calls t.draw() and
+  // reads the animation fields. Building plain objects here used to crash a
+  // guest's board on the very next frame ("t.draw is not a function").
+  g.towers = towerRows
+    .filter(r => Array.isArray(r) && r.length >= 5)
+    .map(([id, x, y, type, level]) => {
+      const prev = existing.get(id);
+      const t = new Tower({ id, x, y, type, level });
+      if (prev) { t.cd = prev.cd || 0; t.angle = prev.angle ?? -Math.PI / 2; t.animT = prev.animT || 0; }
+      t.spent = type && TOWERS[type] ? TOWERS[type].cost : 0;
+      return t;
+    })
+    .filter(t => !!t.type && Number.isFinite(t.x) && Number.isFinite(t.y));
 
-  const ids = new Set(snap.enemies.map(s => s[0]));
+  const enemyRows = Array.isArray(snap.enemies) ? snap.enemies : [];
+  const ids = new Set(enemyRows.filter(r => Array.isArray(r) && r.length >= 2).map(s => s[0]));
   g.enemies = g.enemies.filter(e => ids.has(e.id));
-  for (const [id, x, y, hp, maxHp, size, color, flying, slowed, poisoned, dist] of snap.enemies) {
+  for (const row of enemyRows) {
+    if (!Array.isArray(row) || row.length < 2) continue;
+    const [id, x, y, hp, maxHp, size, color, flying, slowed, poisoned, dist] = row;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     let e = g.enemies.find(o => o.id === id);
     if (!e) {
-      e = {
-        id, x, y, hp, maxHp, size, color, flying: !!flying,
-        slowAmt: 0, slowT: 0, poisonT: 0, poisonDps: 0,
-        dist: 0, armor: 0, hitFlash: 0, healPulse: 0, name: ''
-      };
+      // Enemies must be real Enemy instances too: the renderer calls e.draw()
+      // and reads the sprite/animation state, which a plain object lacks.
+      e = new Enemy({
+        id, type: 'grunt', x, y,
+        hp: Number.isFinite(hp) ? hp : 1,
+        maxHp: Number.isFinite(maxHp) && maxHp > 0 ? maxHp : Number.isFinite(hp) ? hp : 1,
+        size: Number.isFinite(size) && size > 0 ? size : 12,
+        color: color || '#ef4444',
+        flying: !!flying,
+        speed: 0, armor: 0, baseArmor: 0, baseSpeed: 0,
+        pathLen: 1, dist: 0
+      });
+      e.name = '';
       g.enemies.push(e);
     }
     e.x = x; e.y = y; e.hp = hp; e.maxHp = maxHp;
@@ -1048,6 +1102,8 @@ function renderHud(force, dt = 0) {
     const b = meta.badgeDef;
     nameEl.innerHTML = (b ? badgeMarkup(meta.state.equipped) : '') + escapeHtml(state.name || 'WARDEN');
   }
+  const chipName = $('hudProfileName');
+  if (chipName) chipName.textContent = (state.name || 'YOU').toUpperCase();
   if (state.score > state.best) {
     state.best = state.score;
     localStorage.setItem('castale.best', String(state.best));
@@ -1754,20 +1810,21 @@ async function submitTrackedRun(g, difficulty, wave) {
 }
 
 async function loadBoard(difficulty = 'all') {
-  const box = $('boardList');
+  const box = $('overBoard');
   if (!box) return;
   box.innerHTML = '<div class="muted">Loading…</div>';
   const rows = await net.leaderboard(difficulty);
   box.innerHTML = '';
-  if (!rows.length) { box.innerHTML = '<div class="muted">No runs recorded yet — be the first.</div>'; return; }
+  if (!rows.length) { box.innerHTML = '<div class="muted">No verified runs yet — clear a wave and post one.</div>'; return; }
   const modeTag = { solo: 'SOLO', coop: 'CO-OP', versus: 'VERSUS' };
+  const me = (meta.state.nickname || '').toLowerCase();
   rows.forEach((r, i) => {
-    const row = el('div', 'boardRow');
+    const row = el('div', 'boardRow' + ((r.player_name || '').toLowerCase() === me ? ' me' : ''));
     row.innerHTML = `<span class="rank">${i + 1}</span>
       <span class="bName">${escapeHtml(r.player_name)}</span>
       <span class="bWave">W${r.wave_reached}</span>
       <span class="bMode">${modeTag[r.mode] || 'SOLO'}</span>
-      <span class="bGold">${r.score ?? r.gold_earned}g</span>`;
+      <span class="bGold">${Number(r.score || 0).toLocaleString()}</span>`;
     box.appendChild(row);
   });
 }
@@ -1829,8 +1886,11 @@ function paintMusicUI() {
 }
 
 function wireMusic() {
-  const vol = localStorage.getItem('castale.musicVol');
-  if (vol != null) music.volume = Math.min(1, Math.max(0, Number(vol) / 100));
+  // Number(null) is 0, so an unset key must be checked before converting —
+  // otherwise a first-time player starts with the music silently at zero.
+  const rawVol = localStorage.getItem('castale.musicVol');
+  const vol = Number(rawVol);
+  if (rawVol != null && Number.isFinite(vol)) music.volume = Math.min(1, Math.max(0, vol / 100));
   paintMusicUI();
 
   const toggle = () => {
@@ -2060,6 +2120,11 @@ async function teardownToLobby() {
   }
   state.roomCode = null;
   state.players = [];
+  // Leaving must forget the guest flag: the next run is solo, and a stale
+  // isHost=false would make the loop mirror a host that no longer exists.
+  state.isHost = true;
+  state.owner = state.name;
+  state.oppRef = null;
   showScreen('screen-lobby');
   refreshRooms();
 }

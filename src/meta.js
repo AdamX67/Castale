@@ -68,14 +68,31 @@ class Meta {
   }
 
   _load() {
+    let saved = null;
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        this.state = { ...blank(), ...saved, online: false };
-        if (!this.state.owned?.length) this.state.owned = [];
-      }
+      if (raw) saved = JSON.parse(raw);
     } catch { /* corrupt or blocked storage: start fresh */ }
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
+    this.state = { ...blank(), ...saved, online: false };
+    // A hand-edited or half-written blob can put anything in here ("owned"
+    // as a string would be spread into its characters by the next purchase),
+    // so every field the UI trusts is rebuilt rather than trusted.
+    const list = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : []);
+    const num = (v, fallback = 0) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : fallback;
+    };
+    this.state.owned = [...new Set(list(this.state.owned))].filter(k => !!SKINS[k] && k !== 'neon');
+    this.state.badges = [...new Set(list(this.state.badges))];
+    this.state.gems = num(this.state.gems);
+    this.state.runs = num(this.state.runs);
+    this.state.bestWave = num(this.state.bestWave);
+    this.state.skin = SKINS[this.state.skin] ? this.state.skin : 'neon';
+    this.state.equipped = this.state.badges.includes(this.state.equipped) ? this.state.equipped : null;
+    this.state.nickname = typeof this.state.nickname === 'string' ? this.state.nickname.slice(0, 15) : '';
+    this.state.pin = typeof this.state.pin === 'string' ? this.state.pin : '';
+    this.state.signedIn = !!this.state.signedIn && !!this.state.nickname;
   }
 
   _save() {
@@ -99,7 +116,7 @@ class Meta {
   get isSignedIn() { return !!this.state.signedIn; }
   get nickname() { return this.state.nickname; }
 
-  owns(skin) { return skin === 'neon' || this.state.owned.includes(skin); }
+  owns(skin) { return skin === 'neon' || (Array.isArray(this.state.owned) && this.state.owned.includes(skin)); }
 
   // -- auth ---------------------------------------------------------------
   validateCredentials(nickname, pin) {
@@ -188,7 +205,8 @@ class Meta {
         return { ok: true, skin };
       } catch { /* fall through to local */ }
     }
-    this._set({ gems: this.state.gems - def.cost, skin, owned: [...this.state.owned, skin] });
+    const owned = [...new Set([...(Array.isArray(this.state.owned) ? this.state.owned : []), skin])];
+    this._set({ gems: Math.max(0, this.state.gems - def.cost), skin, owned });
     return { ok: true, skin, offline: true };
   }
 

@@ -316,7 +316,7 @@ async function loadCommunity() {
   if (!box) return;
   box.innerHTML = '<div class="muted tiny">Loading…</div>';
   try {
-    const maps = await net.communityMaps(20);
+    const maps = (await net.communityMaps(20)) || [];
     if (!maps.length) { box.innerHTML = '<div class="muted tiny">No community maps yet — publish the first.</div>'; return; }
     box.innerHTML = '';
     maps.forEach(m => {
@@ -332,7 +332,10 @@ async function loadCommunity() {
         const m = maps.find(x => String(x.id) === b.dataset.play);
         if (!m) return;
         try {
-          const map = customMap({ id: m.id, name: m.name, cols: m.cols, rows: m.rows, path: m.path, air: m.air });
+          // customMap() runs the full validator on server data; only the shape
+          // it needs is checked here so a corrupt row gives a readable reason
+          if (!Array.isArray(m.path) || m.path.length < 2) throw new Error('the lane is missing');
+          const map = customMap({ id: m.id, name: m.name || 'Community map', cols: m.cols, rows: m.rows, path: m.path, air: m.air || m.path });
           registerMap(map);
           $('editorModal').classList.add('hidden');
           state.open = false;
