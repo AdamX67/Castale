@@ -13,6 +13,21 @@ npm run dev        # http://localhost:5173
 
 Open the page, pick a name, then choose **Practice solo**, **Create room** or join with a 5-letter code. Share the invite link (`?room=CODE`) with a friend — they land straight in your lobby.
 
+### Charms
+
+The shop (`B` or the SHOP button) now has two tabs. **Charms** are one-time purchases that bend the whole run — they persist until the keep falls and can only be bought *during* a game:
+
+| Charm | Effect |
+| --- | --- |
+| Keystone Charm | +1 life at the start of every wave (caps at 20) |
+| Gilded Coffer | Interest jumps from 6% to 11%, cap 110g |
+| Lodestone | Every kill pays 30% more gold |
+| Whetstone | Enemy armour counts for 8 less on every hit |
+| Sands of Time | Enemies move 12% slower, permanently |
+| Anvil Sigil | Selling a tower refunds its full cost |
+
+Prices scale 4% per wave so late-run buys are a real decision. Owned charms appear as a strip above the build dock, and the shop tile flips to `ACTIVE THIS RUN`. Effects live in `Game.charm()` / `Game.buyCharm()` and are applied at the exact point that matters — bounty on kill, armour in `damage()`, speed in `updateEnemies()`, interest in `endWave()` — so none of them is cosmetic.
+
 ### Tower dock on small screens
 
 The build bar is the busiest part of the HUD, so it adapts rather than shrinking:

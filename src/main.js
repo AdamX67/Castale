@@ -1,7 +1,7 @@
 import './style.css';
 import { Game, posAlongPath } from './game/engine.js';
 import { Renderer } from './game/render.js';
-import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, isBuildable } from './config.js';
+import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
 import { wireAdmin } from './admin.js';
@@ -805,7 +805,52 @@ function renderShop() {
       grid.appendChild(tile);
     });
   }
+  renderCharms();
   renderHud(true);
+}
+
+function renderCharms() {
+  const grid = $('charmGrid');
+  const g = state.game;
+  if (!grid) return;
+  grid.innerHTML = '';
+  CHARM_ORDER.forEach(key => {
+    const def = CHARMS[key];
+    const owned = !!g?.hasCharm(key);
+    const price = g ? charmPrice(key, Math.max(1, g.wave)) : def.cost;
+    const poor = !g || (!state.cheats.infiniteGold && g.gold < price);
+    const tile = el('button', 'charmTile' + (owned ? ' owned' : '') + (poor && !owned ? ' poor' : ''));
+    tile.style.setProperty('--accent', def.color);
+    tile.innerHTML = `
+      <span class="chHead">
+        <span class="chGlyph">${def.glyph}</span>
+        <span class="chName">${escapeHtml(def.name)}</span>
+        <span class="chCost">${owned ? 'OWNED' : price + 'G'}</span>
+      </span>
+      <small>${escapeHtml(def.desc)}</small>
+      <span class="chState">${owned ? 'ACTIVE THIS RUN' : poor ? 'NEED MORE GOLD' : 'BUY'}</span>`;
+    tile.onclick = () => buyCharm(key);
+    grid.appendChild(tile);
+  });
+
+  const bar = $('charmBar');
+  if (bar) {
+    const active = g ? CHARM_ORDER.filter(k => g.hasCharm(k)) : [];
+    bar.classList.toggle('hidden', !active.length);
+    bar.innerHTML = active.length
+      ? active.map(k => `<span class="charmPip">${CHARMS[k].glyph} ${escapeHtml(CHARMS[k].name)}</span>`).join('')
+      : '';
+  }
+}
+
+function buyCharm(key) {
+  const g = state.game;
+  if (!g) return toast('Charms can only be bought during a run');
+  const res = g.buyCharm(key);
+  if (!res.ok) return toast(res.msg === 'Already owned' ? 'You already own that charm' : res.msg);
+  toast(`${CHARMS[key].name} — ${CHARMS[key].desc} (-${res.price}G)`);
+  if (key === 'keystone' || key === 'whetstone') renderHud(true);
+  renderShop();
 }
 
 function isLocked(key) {
@@ -940,6 +985,14 @@ function renderPlayerRows(g) {
       <span class="pGold">${g ? Math.floor(g.gold / Math.max(1, list.length)) : 0}g ea</span>`;
     box.appendChild(row);
   }
+}
+
+function setShopTab(which) {
+  $('shopPaneTowers').classList.toggle('hidden', which !== 'towers');
+  $('shopPaneCharms').classList.toggle('hidden', which !== 'charms');
+  $('shopTabTowers').classList.toggle('active', which === 'towers');
+  $('shopTabCharms').classList.toggle('active', which === 'charms');
+  if (which === 'charms') renderCharms();
 }
 
 function toggleShops(force) {
@@ -1160,6 +1213,8 @@ function bindGameChrome() {
   $('btnLeave').onclick = () => teardownToLobby();
   $('btnShops').onclick = () => toggleShops();
   $('shopClose').onclick = () => toggleShops(false);
+  $('shopTabTowers').onclick = () => setShopTab('towers');
+  $('shopTabCharms').onclick = () => setShopTab('charms');
   $('shopOverlay').onclick = e => { if (e.target.id === 'shopOverlay') toggleShops(false); };
   $('btnProfile').onclick = () => toast(state.name ? 'Callsign: ' + state.name : 'Set a callsign in the lobby');
   $('btnSave').onclick = () => {
