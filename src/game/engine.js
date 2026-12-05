@@ -1,7 +1,8 @@
 import {
   TILE, COLS, ROWS, PATH, AIR_PATH, PATH_TILES, isBuildable,
   TOWERS, UPGRADE_COST, ENEMIES, WAVES, RAID_SENDERS,
-  START_GOLD_COOP, START_GOLD_VERSUS, START_LIVES, TOWER_ALIASES
+  START_GOLD_COOP, START_GOLD_VERSUS, START_LIVES, TOWER_ALIASES,
+  CHARMS, charmPrice
 } from '../config.js';
 import {
   Tower, Enemy, Particles, SparkBeam, RailBeam, CryoCrystal, BlastShell, ToxGlob
@@ -81,6 +82,7 @@ export class Game {
     this.rival = null;
     this.invasion = null; // versus: fires when player can afford raids
     this.interest = 0;
+    this.charms = new Set();   // charm keys bought this run
     this.gameOverReason = '';
   }
 
@@ -90,6 +92,27 @@ export class Game {
 
   // ---- economy / building -------------------------------------------------
   canAfford(n) { return this.infiniteGold || this.gold >= n; }
+
+  // ---- charms ------------------------------------------------------------
+  charm(key) {
+    return this.charms.has(key) ? (CHARMS[key]?.fx || {}) : {};
+  }
+
+  hasCharm(key) { return this.charms.has(key); }
+
+  buyCharm(key) {
+    const def = CHARMS[key];
+    if (!def) return { ok: false, msg: 'Unknown charm' };
+    if (this.charms.has(key)) return { ok: false, msg: 'Already owned' };
+    const price = charmPrice(key, Math.max(1, this.wave));
+    if (!this.canAfford(price)) return { ok: false, msg: 'Not enough gold' };
+    this.charge(price);
+    this.goldSpent = (this.goldSpent || 0) + price;
+    this.charms.add(key);
+    if (key === 'keystone') this.lives = Math.min(def.maxLife ?? 20, this.lives + 2);
+    this.post('banner', def.name + ' acquired', 11 * TILE, 6 * TILE);
+    return { ok: true, price };
+  }
 
   // single choke point for spending so a cheat flag can't be bypassed
   charge(n) {
@@ -129,7 +152,7 @@ export class Game {
     const i = this.towers.findIndex(o => o.id === id);
     if (i < 0) return { ok: false, msg: 'No tower' };
     const t = this.towers[i];
-    const refund = Math.floor(t.spent * 0.65);
+    const refund = Math.floor(t.spent * (this.charm('anvil').sellRefund || 0.65));
     this.gold += refund;
     this.towers.splice(i, 1);
     this.post('float', '+' + refund, t.px, t.py);
@@ -160,6 +183,8 @@ export class Game {
       }
     }
     this.wave++;
+    const mend = this.charm('keystone').lifePerWave || 0;
+    if (mend) this.lives = Math.min(CHARMS.keystone.maxLife ?? 20, this.lives + mend);
     this.waveState = 'running';
     this.countdown = 0;
     const pool = [];
@@ -250,7 +275,9 @@ export class Game {
     this.gold += reward;
     this.goldEarned += reward;
     // interest: 5% of bank, cap 40 — rewards saving
-    const interest = Math.min(55, Math.floor(this.gold * 0.06));
+    const rate = this.charm('coffer').interest || 0.06;
+    const cap = this.charm('coffer').interestCap || 55;
+    const interest = Math.min(cap, Math.floor(this.gold * rate));
     this.gold += interest;
     this.goldEarned += interest;
     this.interest = interest;
@@ -293,7 +320,7 @@ export class Game {
         }
       }
 
-      const speed = e.speed * (1 - e.slowAmt);
+      const speed = e.speed * (1 - e.slowAmt) * (1 - (this.charm('hourglass').slowAll || 0));
       e.dist += speed * dt;
       const pts = e.flying ? AIR : GROUND_PATH;
       const pos = pointAt(pts, e.dist);
@@ -456,7 +483,10 @@ export class Game {
 
   damage(e, amount, st, ignoreArmor) {
     let dmg = amount;
-    if (!ignoreArmor && !st?.pierceAll) dmg = Math.max(1, amount - e.armor);
+    if (!ignoreArmor && !st?.pierceAll) {
+      const pen = this.charm('whetstone').armorPen || 0;
+      dmg = Math.max(1, amount - Math.max(0, e.armor - pen));
+    }
     e.hp -= dmg;
     e.hitFlash = 0.12;
     if (e.hp <= 0) {
@@ -469,7 +499,7 @@ export class Game {
     const e = this.enemies[index];
     if (!e) return;
     const def = ENEMIES[e.type];
-    const bounty = Math.round(def.gold * 1.25);
+    const bounty = Math.round(def.gold * 1.25 * (1 + (this.charm('lodestone').bounty || 0)));
     this.gold += bounty;
     this.goldEarned += bounty;
     this.kills++;

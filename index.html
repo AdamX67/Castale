@@ -183,6 +183,7 @@
     </main>
 
     <!-- shop dock + hotkeys -->
+    <div id="charmBar" class="charmBar hidden"></div>
     <footer class="dock">
       <div id="shop" class="shopBar"></div>
       <div class="dockRight">
@@ -238,8 +239,21 @@
         <h3>SHOPS</h3>
         <button id="shopClose" class="iconBtn">✕</button>
       </header>
-      <p class="muted">Full tower catalogue — select one, then place it on the board.</p>
-      <div id="shopGrid" class="shopGrid"></div>
+
+      <div class="shopTabs">
+        <button id="shopTabTowers" class="authTab active">TOWERS</button>
+        <button id="shopTabCharms" class="authTab">CHARMS</button>
+      </div>
+
+      <div id="shopPaneTowers">
+        <p class="muted">Full tower catalogue — select one, then place it on the board.</p>
+        <div id="shopGrid" class="shopGrid"></div>
+      </div>
+
+      <div id="shopPaneCharms" class="hidden">
+        <p class="muted">Charms are one-time purchases that change how the whole run plays. They last until the keep falls.</p>
+        <div id="charmGrid" class="shopGrid charmGrid"></div>
+      </div>
     </div>
   </div>
 </section>

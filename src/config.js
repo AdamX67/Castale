@@ -175,3 +175,45 @@ export const START_GOLD_VERSUS = 220;
 export const START_LIVES = 20;
 
 // ---- shop / ui helpers ----------------------------------------------------
+
+// ---- charms ---------------------------------------------------------------
+// One-time purchases that bend the whole run. `fx` is read by the engine;
+// keep the keys in sync with Game.charm().
+export const CHARMS = {
+  keystone: {
+    name: 'Keystone Charm', cost: 140, glyph: '⛰', color: '#7ee7a0',
+    desc: 'The keep repairs itself. +1 life at the start of every wave.',
+    fx: { lifePerWave: 1 }, maxLife: 20
+  },
+  coffer: {
+    name: 'Gilded Coffer', cost: 160, glyph: '💰', color: '#ffcf7a',
+    desc: 'Interest on your bank jumps from 6% to 11% (cap 110g).',
+    fx: { interest: 0.11, interestCap: 110 }
+  },
+  lodestone: {
+    name: 'Lodestone', cost: 120, glyph: '🧲', color: '#ffb066',
+    desc: 'Every kill pays 30% more gold.',
+    fx: { bounty: 0.30 }
+  },
+  whetstone: {
+    name: 'Whetstone', cost: 180, glyph: '🪨', color: '#7ee7ff',
+    desc: 'Armour counts for 8 less on every hit.',
+    fx: { armorPen: 8 }
+  },
+  hourglass: {
+    name: 'Sands of Time', cost: 150, glyph: '⏳', color: '#8e7cff',
+    desc: 'Enemies move 12% slower, permanently.',
+    fx: { slowAll: 0.12 }
+  },
+  anvil: {
+    name: 'Anvil Sigil', cost: 130, glyph: '⚒', color: '#ff9ad5',
+    desc: 'Selling a tower refunds its full cost.',
+    fx: { sellRefund: 1.0 }
+  }
+};
+
+export const CHARM_ORDER = ['keystone', 'coffer', 'lodestone', 'whetstone', 'hourglass', 'anvil'];
+
+// per-wave charm shop pricing: pricier as the run goes on, so they stay a choice
+export const charmPrice = (key, wave = 1) =>
+  Math.round(CHARMS[key].cost * (1 + Math.max(0, wave - 1) * 0.04));
