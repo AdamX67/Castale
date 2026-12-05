@@ -290,19 +290,37 @@ export const net = {
     return data;
   },
 
-  async reportScore(mode, wave, gold, result) {
+  // Unranked result: recorded for history, never pays gems. Writes have to go
+  // through the RPC — castale_scores has no INSERT policy, so a direct insert
+  // from the browser would be rejected (and, before that, was wide open).
+  async reportScore(mode, wave, gold, result, { difficulty = 'medium', score = 0, kills = 0 } = {}) {
+    const tag = String(mode || 'solo');
+    const [gameMode, diffFromMode] = tag.split(':');
+    const diff = ['easy', 'medium', 'hard', 'nightmare'].includes(diffFromMode)
+      ? diffFromMode : difficulty;
     try {
-      await supabase.from('castale_scores').insert({
-        player_name: this.playerName || 'anon', mode, wave_reached: wave,
-        gold_earned: gold, result
+      const { data, error } = await supabase.rpc('castale_report_run', {
+        p_player_name: this.playerName || 'guest',
+        p_mode: ['solo', 'coop', 'versus'].includes(gameMode) ? gameMode : 'solo',
+        p_difficulty: diff,
+        p_wave: Math.max(1, Math.round(wave)),
+        p_score: Math.max(0, Math.round(score || gold || 0)),
+        p_kills: Math.max(0, Math.round(kills)),
+        p_gold: Math.max(0, Math.round(gold)),
+        p_result: result === 'victory' ? 'victory' : result === 'defeat' ? 'defeat' : 'ended'
       });
-    } catch {}
+      return error ? null : data;
+    } catch { return null; }
   },
 
-  async leaderboard(mode) {
-    const { data } = await supabase.from('castale_scores').select('*')
-      .eq('mode', mode).order('wave_reached', { ascending: false })
-      .order('gold_earned', { ascending: false }).limit(8);
+  // The lobby/leaderboard board: verified runs only, best score first.
+  async leaderboard(difficulty = 'all', limit = 8) {
+    let q = supabase.from('castale_scores')
+      .select('player_name,mode,difficulty,wave_reached,score,gold_earned,total_kills,shatters,verified,created_at')
+      .eq('verified', true)
+      .order('score', { ascending: false }).limit(limit);
+    if (difficulty && difficulty !== 'all') q = q.eq('difficulty', difficulty);
+    const { data } = await q;
     return data || [];
   },
 

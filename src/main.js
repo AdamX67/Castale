@@ -1698,7 +1698,10 @@ function showGameOver(g) {
   const reachedWave = won ? WAVES.length : g.wave;
   const diffKey = g.diff?.key || state.difficulty || 'medium';
   if (recordBest(diffKey, reachedWave)) toast(`New best on ${DIFFICULTIES[diffKey].name}: wave ${reachedWave}`);
-  net.reportScore(`${state.mode}:${diffKey}`, reachedWave, g.goldEarned, won ? 'victory' : 'defeat');
+  // unranked history line (no gems). The verified run is posted below.
+  net.reportScore(`${state.mode}:${diffKey}`, reachedWave, g.goldEarned, won ? 'victory' : 'defeat', {
+    difficulty: diffKey, score: state.score, kills: g.kills
+  });
   if (account.isSignedIn) {
     account.reportProgress(reachedWave, g.goldEarned, won ? 'victory' : 'defeat')
       .then(r => {
@@ -1710,10 +1713,10 @@ function showGameOver(g) {
       })
       .catch(() => {});
   }
-  submitTrackedRun(g, diffKey, reachedWave);
   $('screen-over').classList.remove('hidden');
   $('screen-over').classList.add('active');
-  loadBoard();
+  // refresh the board after the run is posted, so the player's own row is there
+  submitTrackedRun(g, diffKey, reachedWave).finally(() => loadBoard(diffKey));
 }
 
 // Anti-cheat gate, then the server's own verification. The tracker holds the
@@ -1731,31 +1734,40 @@ async function submitTrackedRun(g, difficulty, wave) {
     score: snap.score,
     kills: snap.totalKills,
     shatters: snap.shatters,
-    durationSec: snap.durationSec
+    durationSec: snap.durationSec,
+    mode: state.mode === 'versus' ? 'versus' : state.roomCode ? 'coop' : 'solo'
   });
   if (!res.ok) {
-    toast(res.error === 'Sign in to post a score' ? 'Sign in to post to the leaderboard' : `Leaderboard: ${res.error}`);
+    const msg = res.duplicate ? 'That run was already counted'
+      : res.error === 'Sign in to post a score' ? 'Sign in to post to the leaderboard'
+      : `Leaderboard: ${res.error}`;
+    toast(msg);
     return res;
   }
   const mark = $('goGems');
   if (mark) mark.textContent = `+${res.gemsAwarded} ◈`;
-  toast(`+${res.gemsAwarded} gems · run verified`);
+  toast(res.newBest
+    ? `+${res.gemsAwarded} gems · new best, wave ${wave}`
+    : `+${res.gemsAwarded} gems · run verified`);
   paintRival();
   return res;
 }
 
-async function loadBoard() {
+async function loadBoard(difficulty = 'all') {
   const box = $('boardList');
+  if (!box) return;
   box.innerHTML = '<div class="muted">Loading…</div>';
-  const rows = await net.leaderboard(state.mode);
+  const rows = await net.leaderboard(difficulty);
   box.innerHTML = '';
   if (!rows.length) { box.innerHTML = '<div class="muted">No runs recorded yet — be the first.</div>'; return; }
+  const modeTag = { solo: 'SOLO', coop: 'CO-OP', versus: 'VERSUS' };
   rows.forEach((r, i) => {
     const row = el('div', 'boardRow');
     row.innerHTML = `<span class="rank">${i + 1}</span>
       <span class="bName">${escapeHtml(r.player_name)}</span>
       <span class="bWave">W${r.wave_reached}</span>
-      <span class="bGold">${r.gold_earned}g</span>`;
+      <span class="bMode">${modeTag[r.mode] || 'SOLO'}</span>
+      <span class="bGold">${r.score ?? r.gold_earned}g</span>`;
     box.appendChild(row);
   });
 }
