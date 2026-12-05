@@ -794,6 +794,27 @@ export class Game {
     }
   }
 
+  // ---- co-op gold transfers ----------------------------------------------
+  // A teammate sends gold to the shared treasury. Only co-op allows it, there
+  // is a per-wave budget, and the sender pays a 10% courier fee so a team
+  // can't shuffle gold around for free.
+  sendGold(amount, to = 'team') {
+    const n = Math.floor(Number(amount) || 0);
+    if (this.mode !== 'coop' && this.mode !== 'solo') return { ok: false, msg: 'Gold sending is a co-op feature' };
+    if (n < 10) return { ok: false, msg: 'Send at least 10 gold' };
+    if (n > 300) return { ok: false, msg: 'Send at most 300 gold at once' };
+    if (!this.canAfford(n)) return { ok: false, msg: 'Not enough gold' };
+    const fee = Math.max(1, Math.round(n * 0.10));
+    const sent = Math.max(1, n - fee);
+    this.charge(n);
+    this.gold += sent;                       // coop: one shared treasury
+    this.goldEarned += 0;                    // transfers are not income
+    this.sentGold = (this.sentGold || 0) + n;
+    this.post('float', `${to === 'team' ? 'Team' : to} +${sent}g`, 11 * TILE, 8 * TILE);
+    this.cue('chime', { gain: 0.4 });
+    return { ok: true, sent, fee };
+  }
+
   // ---- raids (versus) -----------------------------------------------------
   sendRaid(kind) {
     const spec = RAID_SENDERS[kind];

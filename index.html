@@ -167,7 +167,7 @@
 
         <div class="orRule"><span>or join with a code</span></div>
         <div class="joinRow">
-          <input id="joinCode" class="input code" maxlength="5" placeholder="CODE" />
+          <input id="joinCode" class="input code" maxlength="4" placeholder="CODE" />
           <button id="btnJoin" class="btn">JOIN</button>
         </div>
       </div>
@@ -368,6 +368,15 @@
       <div id="shopPaneCharms" class="hidden">
         <p class="muted">Charms are one-time purchases that change how the whole run plays. They last until the keep falls.</p>
         <div id="charmGrid" class="shopGrid charmGrid"></div>
+      </div>
+
+      <div id="coopPane" class="coopPane">
+        <h4 class="lbl">CO-OP TRANSFER</h4>
+        <p class="muted tiny">Send gold to the shared treasury. A 10% courier fee keeps the economy honest.</p>
+        <div class="goldRow">
+          <input id="goldAmount" type="number" min="10" max="300" step="10" value="50" />
+          <button id="btnSendGold" class="btn primary">SEND GOLD</button>
+        </div>
       </div>
     </div>
   </div>

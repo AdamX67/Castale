@@ -167,6 +167,10 @@ Damage math is transparent: armour subtracts flat from most hits, so arrows boun
 
 Economy decisions matter: finishing a wave pays out, banked gold earns **interest**, and calling a wave early pays an **early-call bonus**. Build wide or upgrade tall — both are viable.
 
+**Rooms & co-op gold**
+
+Room codes are **four letters** (`ABCD`), entered case-insensitively; links shared before the change still join, because `castale_join_room` accepts 4 or 5 characters. Inside a co-op room the shop sheet grows a **CO-OP TRANSFER** panel: pick 10-300 gold and send it to the shared treasury. A **10% courier fee** is taken in the engine, the transfer is not counted as income, and versus players get no such button — they send raids instead.
+
 **Multiplayer**
 - **Co-op** — one shared treasury, one keep, everyone builds on the same board. The host simulates; guests send build/upgrade/wave actions.
 - **Versus** — both players defend their own keep against the same wave script, and can spend gold to send raids (Swarm, Armour, Air, Titan) at their rival. First keep to fall loses.

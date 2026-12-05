@@ -105,7 +105,7 @@ function boot() {
 
   $('btnCreate').onclick = () => createRoom();
   $('btnJoin').onclick = () => joinRoom();
-  $('joinCode').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().slice(0, 5); });
+  $('joinCode').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().slice(0, 4); });
   $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
 
   refreshUnlocks();
@@ -700,6 +700,14 @@ function wireNet() {
     if (act.type === 'upgrade') g.upgrade(act.id);
     if (act.type === 'sell') g.sell(act.id);
     if (act.type === 'startWave') g.startWave();
+    if (act.type === 'sendGold') {
+      // the sender's gold already left their book once; the host only credits
+      const n = Math.max(1, Math.floor(act.amount || 0));
+      const fee = Math.max(1, Math.round(n * 0.10));
+      g.gold += Math.max(1, n - fee);
+      g.post('float', `${act.by} sent ${n - fee}g`, 11 * TILE, 8 * TILE);
+      sysChat(`${act.by} sent ${n - fee}g to the team`);
+    }
   };
   if (!state._chatTimer) state._chatTimer = setInterval(() => net.pollChat(), 2500);
   refreshChatStatus();
@@ -1089,7 +1097,15 @@ function describeWave(w, n) {
   return `WAVE ${n}: ${parts.join(', ')}${w.note ? ' · ' + w.note : ''}`;
 }
 
+function paintCoopPane() {
+  const pane = $('coopPane');
+  if (!pane) return;
+  const show = state.mode === 'coop' && !!state.roomCode;
+  pane.classList.toggle('hidden', !show);
+}
+
 function renderShop() {
+  paintCoopPane();
   const bar = $('shop');
   if (bar) {
     bar.innerHTML = '';
@@ -1280,6 +1296,23 @@ function doMerge() {
   if (!r.ok) return toast(r.msg);
   if (state.roomCode) net.sendAction({ type: 'merge', a: t.id, b: partner.id, by: state.name });
   renderInspector();
+  renderShop();
+}
+
+// Co-op: hand gold to the shared treasury. The 10% courier fee is enforced in
+// the engine, so the toast reports what actually landed.
+function sendGoldToTeam() {
+  const g = state.game;
+  if (!g) return toast('Start a run first');
+  if (state.mode === 'versus') return toast('Versus players send raids, not gold');
+  if (state.mode !== 'coop' || !state.roomCode) return toast('Join or host a co-op room to share gold');
+  const input = $('goldAmount');
+  const amount = Math.max(10, Math.min(300, Number(input?.value || 50)));
+  const r = g.sendGold(amount, 'team');
+  if (!r.ok) return toast(r.msg);
+  if (state.roomCode) net.sendAction({ type: 'sendGold', amount, by: state.name });
+  toast(`Sent ${r.sent}g to the team (-${r.fee}g courier fee)`);
+  renderHud(true);
   renderShop();
 }
 
@@ -1839,6 +1872,8 @@ function bindGameChrome() {
   $('btnSound').onclick = mute;
   $('btnQuit').onclick = () => teardownToLobby();
   $('btnLeave').onclick = () => teardownToLobby();
+  const goldBtn = $('btnSendGold');
+  if (goldBtn) goldBtn.onclick = () => sendGoldToTeam();
   $('btnShops').onclick = () => toggleShops();
   $('shopClose').onclick = () => toggleShops(false);
   $('shopTabTowers').onclick = () => setShopTab('towers');
