@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Kalam:wght@300;400;700&family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
 </head>
 <body data-screen="screen-lobby">
 
@@ -51,6 +51,7 @@
           <button id="btnSolo" class="btn primary heroBtn">▶ PLAY SOLO</button>
           <button id="btnMulti" class="btn heroBtn">CREATE / JOIN ROOM</button>
         </div>
+        <button id="btnSoundPanel" class="btn tiny quietChip">♪ SOUND &amp; MUSIC</button>
         <div id="resumeCard" class="resumeCard hidden">
           <div class="resumeText">
             <b>SAVED RUN</b>
@@ -247,6 +248,7 @@
         </div>
         <span id="gemPill" class="gemPill hidden" title="Gems from cleared waves and bosses">◈ <b id="hudGems">0</b></span>
         <button id="btnSound" class="iconBtn" title="Mute (0)">🔊</button>
+        <button id="btnMusic" class="iconBtn musicBtn" title="Music (N)">♪</button>
         <button id="btnShops" class="chipBtn" title="Shop (B)">▦ SHOPS <kbd>B</kbd></button>
         <button class="chipBtn" id="btnProfile" title="Your callsign">👤 <span id="hudName">YOU</span></button>
         <button id="btnSave" class="chipBtn" title="Save (Ctrl+S)">▣ SAVE</button>
@@ -307,7 +309,8 @@
       <span><kbd>1</kbd>–<kbd>7</kbd> TOWER</span>
       <span><kbd>F</kbd> SPEED</span>
       <span><kbd>P</kbd> PAUSE</span>
-      <span><kbd>M</kbd> MUTE</span>
+      <span><kbd>M</kbd> MUTE SFX</span>
+      <span><kbd>N</kbd> MUSIC</span>
       <span><kbd>ENTER</kbd> CHAT</span>
       <span><kbd>ESC</kbd> CANCEL</span>
     </div>
@@ -503,6 +506,22 @@
         <div id="adminScores" class="adminList"></div>
       </section>
     </div>
+  </div>
+</div>
+
+<!-- ===================== SOUND & MUSIC ===================== -->
+<div id="soundModal" class="overlay hidden">
+  <div class="sheet" role="dialog" aria-label="Audio settings">
+    <header class="sheetHead">
+      <h3>SOUND &amp; MUSIC</h3>
+      <button id="soundClose" class="iconBtn">✕</button>
+    </header>
+
+    <label class="rememberRow"><input id="musicToggle" type="checkbox" checked /> <span>Background music</span></label>
+    <label class="lbl" for="musicVol">Music volume <b id="musicVolOut">45%</b></label>
+    <input id="musicVol" class="range" type="range" min="0" max="100" step="5" value="45" />
+
+    <p class="muted small">Music is generated live with the same synth as the sound effects, so there is nothing to download. Press <kbd>N</kbd> to toggle it, <kbd>M</kbd> for effects.</p>
   </div>
 </div>
 

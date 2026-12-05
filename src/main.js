@@ -2,6 +2,7 @@ import './style.css';
 import { Game, posAlongPath } from './game/engine.js';
 import { Renderer } from './game/render.js';
 import { sfx } from './audio.js';
+import { music } from './music.js';
 import { meta, SKINS } from './meta.js';
 import { setTowerSkin } from './sprites/atlas.js';
 import { runTracker } from './anticheat.js';
@@ -847,6 +848,14 @@ function loop() {
         _statePollAcc = 0;
         net.fetchState().then(snap => { if (snap && state.game) applyRemoteState(snap); });
       }
+    }
+  }
+  // boss music only while a warlord is actually on the board
+  if (document.body.dataset.screen === 'screen-game') {
+    const bossOnBoard = g.enemies.some(e => e.boss);
+    if (bossOnBoard !== state._bossOnBoard) {
+      state._bossOnBoard = bossOnBoard;
+      setMusicScene(bossOnBoard ? 'boss' : 'game');
     }
   }
   if (g.gameOver && !state._overShown) {
@@ -1767,6 +1776,8 @@ function drainCues(g) {
 
 // ==================================================================== misc
 function showScreen(id) {
+  // the score follows the screen: lobby pad, board pulse, quiet on game over
+  setMusicScene(id === 'screen-game' ? 'game' : id === 'screen-over' ? 'off' : 'menu');
   for (const s of document.querySelectorAll('.screen')) {
     s.classList.toggle('active', s.id === id);
     s.classList.toggle('hidden', s.id !== id);
@@ -1783,6 +1794,90 @@ function toast(msg) {
   toastT = setTimeout(() => t.classList.remove('show'), 1900);
 }
 window.castaleToast = toast;
+
+// ---------------------------------------------------------------- music ui
+function setMusicScene(scene) {
+  if (music.scene !== scene) music.setScene(scene);
+}
+
+function paintMusicUI() {
+  const on = music.enabled;
+  const btn = $('btnMusic');
+  if (btn) {
+    btn.textContent = on ? '♪' : '♪̸';
+    btn.title = on ? 'Music on (N)' : 'Music off (N)';
+    btn.classList.toggle('on', on);
+  }
+  const slider = $('musicVol');
+  if (slider) slider.value = String(Math.round(music.volume * 100));
+  const out = $('musicVolOut');
+  if (out) out.textContent = `${Math.round(music.volume * 100)}%`;
+  const sw = $('musicToggle');
+  if (sw) sw.checked = on;
+}
+
+function wireMusic() {
+  const vol = localStorage.getItem('castale.musicVol');
+  if (vol != null) music.volume = Math.min(1, Math.max(0, Number(vol) / 100));
+  paintMusicUI();
+
+  const toggle = () => {
+    const on = music.toggle();
+    paintMusicUI();
+    if (on) { sfx.play('click'); music.unlock(); }
+    toast(on ? 'Music on' : 'Music off');
+  };
+  $('btnMusic')?.addEventListener('click', toggle);
+
+  const panel = $('soundModal');
+  const openPanel = () => { panel?.classList.remove('hidden'); paintMusicUI(); };
+  const closePanel = () => panel?.classList.add('hidden');
+  $('btnSoundPanel')?.addEventListener('click', openPanel);
+  $('soundClose')?.addEventListener('click', closePanel);
+  panel?.addEventListener('click', e => { if (e.target === panel) closePanel(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && panel && !panel.classList.contains('hidden')) closePanel();
+  });
+  // holding the HUD music button opens the volume panel
+  $('btnMusic')?.addEventListener('contextmenu', e => { e.preventDefault(); openPanel(); });
+
+  // a backgrounded tab should not keep the score running
+  document.addEventListener('visibilitychange', () => {
+    if (!music.ctx) return;
+    if (document.hidden) music.ctx.suspend?.().catch?.(() => {});
+    else music.ctx.resume?.().catch?.(() => {});
+  });
+  $('musicToggle')?.addEventListener('change', e => {
+    music.setEnabled(e.target.checked);
+    paintMusicUI();
+    if (e.target.checked) music.unlock();
+  });
+  $('musicVol')?.addEventListener('input', e => {
+    music.setVolume(Number(e.target.value));
+    paintMusicUI();
+  });
+  // N toggles the score, so it does not steal M from the effects
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'n' && e.key !== 'N') return;
+    const tag = (e.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return;
+    if (state.chatOpen) return;
+    e.preventDefault();
+    toggle();
+  });
+}
+
+// a first gesture is required before any audio may start
+function armMusic() {
+  const go = () => {
+    music.unlock();
+    setMusicScene(document.body.dataset.screen === 'screen-game' ? 'game' : 'menu');
+    window.removeEventListener('pointerdown', go);
+    window.removeEventListener('keydown', go);
+  };
+  window.addEventListener('pointerdown', go, { once: true });
+  window.addEventListener('keydown', go, { once: true });
+}
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => (
@@ -1813,6 +1908,7 @@ function bindGameChrome() {
     $('btnSpeed').classList.toggle('speed2', state.speed > 1);
     toast(state.speed > 1 ? 'Speed ×2' : 'Speed ×1');
   };
+  // M mutes effects only; the music has its own toggle and volume slider
   const mute = () => {
     const on = sfx.toggle();
     state.muted = !on;
@@ -1824,6 +1920,7 @@ function bindGameChrome() {
   // browsers only allow audio after a gesture: unlock on the first one
   const unlockAudio = () => {
     sfx.unlock();
+    music.unlock();
     if (!sfx.enabled) return;
     window.removeEventListener('pointerdown', unlockAudio);
     window.removeEventListener('keydown', unlockAudio);
@@ -1985,6 +2082,8 @@ function init() {
   warmAtlas();
   boot();
   bindGameChrome();
+  wireMusic();
+  armMusic();
   wireChat();
   showScreen('screen-lobby');
   const params = new URLSearchParams(location.search);
