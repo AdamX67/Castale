@@ -1,6 +1,7 @@
 import './style.css';
 import { Game, posAlongPath } from './game/engine.js';
 import { Renderer } from './game/render.js';
+import { sfx } from './audio.js';
 import { TOWERS, TOWER_ORDER, TOWER_ALIASES, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, chooseMapForScreen, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
@@ -779,6 +780,7 @@ function loop() {
   state.score = g.kills * 10 + Math.max(0, g.wave - 1) * 120 + Math.floor(g.goldEarned);
   if (!state.roomCode) autosave();   // single-player runs are resumable
 
+  drainCues(g);
   state.renderer.selected = state.selected;
   state.renderer.ghost = state.buildType ? state.hoverGhost : null;
   state.renderer.draw(g, dt);
@@ -913,6 +915,7 @@ function placeTower(x, y, rawType) {
   const g = state.game;
   const r = g.build(x, y, type);
   if (!r.ok) return toast(r.msg);
+  sfx.play('build');
   if (state.roomCode) net.sendAction({ type: 'build', x, y, type, by: state.name });
   renderHud(true);
   renderShop();
@@ -978,6 +981,14 @@ function renderHud(force, dt = 0) {
   lastHud = 0;
 
   $('hudWave').textContent = g.wave;
+  // SHATTER combo chip: visible while a chain is alive
+  const combo = $('hudCombo');
+  if (combo) {
+    const chain = g.combo?.chain || 0;
+    const live = chain > 0 && g.time - (g.combo?.lastKill ?? -9) < 6;
+    combo.classList.toggle('hidden', !live);
+    if (live) combo.textContent = `SHATTER ×${chain}`;
+  }
   if (g.wave > 0) reportWave(g.wave);
   $('hudGold').textContent = state.cheats.infiniteGold ? '∞' : Math.floor(g.gold);
   $('hudLives').textContent = g.lives;
@@ -1181,12 +1192,13 @@ function renderInspector() {
   card.classList.remove('hidden');
   const def = TOWERS[towerKey(t.type) || t.type];
   if (!def) { card.classList.add('hidden'); return; }
+  const partner = g.mergePartner(t);
   const st = g.towerStats(t);
   const cost = g.upgradeCost(t.id);
   const sup = g.supportBonus(t);
   card.innerHTML = `
     <div class="inspHead"><span class="glyph" style="color:${def.color}">${def.glyph}</span>
-      <div><b>${def.name}</b><div class="muted" style="font-size:11px">LV ${t.level + 1}/3</div></div>
+      <div><b>${def.name}</b><div class="muted" style="font-size:11px">LV ${t.level + 1}/3${t.oc ? ` · <span class="ocTag">OVERCHARGED ×${t.oc + 1}</span>` : ''}</div></div>
     </div>
     <div class="stats">
       <div><span>DMG</span><b>${Math.round(st.dmg)}</b></div>
@@ -1195,12 +1207,15 @@ function renderInspector() {
       <div><span>DPS</span><b>${Math.round(st.dmg * st.rate)}</b></div>
     </div>
     ${sup.dmg ? `<div class="buff">+${Math.round(sup.dmg * 100)}% FROM RELAYS</div>` : ''}
+    ${partner ? `<div class="buff mergeHint">MERGE READY · press M for an Overcharged tier</div>` : ''}
     <div class="inspActions">
       <button id="btnUpgrade" class="btn primary" ${cost == null || g.gold < cost ? 'disabled' : ''}>
         ${cost == null ? 'MAX' : `UPGRADE ${cost}g`}</button>
+      ${partner ? '<button id="btnMerge" class="btn merge">MERGE</button>' : ''}
       <button id="btnSell" class="btn danger">SELL ${g.sellValue(t.id)}g</button>
     </div>`;
   $('btnUpgrade').onclick = () => doUpgrade();
+  if ($('btnMerge')) $('btnMerge').onclick = () => doMerge();
   $('btnSell').onclick = () => doSell();
 }
 
@@ -1209,14 +1224,33 @@ function doUpgrade() {
   if (!g || state.selected == null) return;
   const r = g.upgrade(state.selected);
   if (!r.ok) return toast(r.msg);
+  sfx.play('build');
   if (state.roomCode) net.sendAction({ type: 'upgrade', id: state.selected, by: state.name });
   renderShop();
   renderInspector();
 }
 
+// M / the MERGE button: fuse the selected tower with an identical neighbour
+function doMerge() {
+  const g = state.game;
+  if (!g || state.selected == null) return toast('Select a tower first');
+  const t = g.towers.find(o => o.id === state.selected);
+  const partner = g.mergePartner(t);
+  if (!partner) {
+    const why = g.mergeCandidates(t, g.towers.find(o => o.id !== t.id)) ;
+    return toast(why.msg || 'Needs an identical tower beside it');
+  }
+  const r = g.merge(t.id, partner.id);
+  if (!r.ok) return toast(r.msg);
+  if (state.roomCode) net.sendAction({ type: 'merge', a: t.id, b: partner.id, by: state.name });
+  renderInspector();
+  renderShop();
+}
+
 function doSell() {
   const g = state.game;
   if (!g || state.selected == null) return;
+  sfx.play('click');
   g.sell(state.selected);
   if (state.roomCode) net.sendAction({ type: 'sell', id: state.selected, by: state.name });
   state.selected = null;
@@ -1619,6 +1653,20 @@ async function loadBoard() {
   });
 }
 
+// The engine queues sound names; only main.js owns the audio context, so a
+// headless test can run a whole wave with no Audio at all.
+function drainCues(g) {
+  if (!g.sfxQueue || !g.sfxQueue.length) return;
+  const seen = new Set();
+  for (const c of g.sfxQueue) {
+    // one voice per sound per frame is plenty
+    if (seen.has(c.name)) continue;
+    seen.add(c.name);
+    sfx.play(c.name, c);
+  }
+  g.sfxQueue.length = 0;
+}
+
 // ==================================================================== misc
 function showScreen(id) {
   for (const s of document.querySelectorAll('.screen')) {
@@ -1668,9 +1716,25 @@ function bindGameChrome() {
     toast(state.speed > 1 ? 'Speed ×2' : 'Speed ×1');
   };
   const mute = () => {
-    state.muted = !state.muted;
-    $('btnSound').textContent = state.muted ? '🔇' : '🔊';
+    const on = sfx.toggle();
+    state.muted = !on;
+    $('btnSound').textContent = on ? '🔊' : '🔇';
+    $('btnSound').classList.toggle('on', on);
+    if (on) sfx.play('click');
+    toast(on ? 'Sound on' : 'Sound muted');
   };
+  // browsers only allow audio after a gesture: unlock on the first one
+  const unlockAudio = () => {
+    sfx.unlock();
+    if (!sfx.enabled) return;
+    window.removeEventListener('pointerdown', unlockAudio);
+    window.removeEventListener('keydown', unlockAudio);
+  };
+  window.addEventListener('pointerdown', unlockAudio, { once: false });
+  window.addEventListener('keydown', unlockAudio, { once: false });
+  state.muted = !sfx.enabled;
+  const sBtn = $('btnSound');
+  if (sBtn) { sBtn.textContent = sfx.enabled ? '🔊' : '🔇'; sBtn.classList.toggle('on', sfx.enabled); }
 
   // paint sprite buttons
   const paintIcon = (id, kind) => {
@@ -1755,10 +1819,11 @@ function bindGameChrome() {
     const k = e.key.toLowerCase();
     if (/^[1-7]$/.test(k)) { selectTower(TOWER_ORDER[Number(k) - 1]); return; }
     if (k === 'u') { e.preventDefault(); doUpgrade(); return; }
+    if (k === 'm' && !e.shiftKey) { e.preventDefault(); doMerge(); return; }
     if (k === 'x') { e.preventDefault(); doSell(); return; }
     if (k === 'f') { speed(); return; }
     if (k === 'p') { pause(); return; }
-    if (k === 'm') { mute(); return; }
+    if (k === '0' || (k === 'm' && e.shiftKey)) { mute(); return; }
     if (k === 'b') { toggleShops(); return; }
     if (k === 'c') { toggleChat(!state.chatOpen); return; }
     if (e.key === ' ') { e.preventDefault(); launch(); }

@@ -89,10 +89,25 @@ export class Renderer {
     const ctx = this.ctx;
     this.t += dt;
     ctx.clearRect(0, 0, this.w, this.h);
+    const shake = game.shake || 0;
+    if (shake > 0.1) {
+      // deterministic-ish jitter, scaled by the engine's decaying shake value
+      const a = Math.random() * Math.PI * 2;
+      ctx.save();
+      ctx.translate(Math.cos(a) * shake, Math.sin(a) * shake * 0.7);
+      this.drawScene(ctx, game, dt);
+      ctx.restore();
+      return;
+    }
+    this.drawScene(ctx, game, dt);
+  }
+
+  drawScene(ctx, game, dt) {
     this.drawBackdrop(ctx);
     this.drawLane(ctx);
     this.drawPathPulses(ctx);
     this.drawSockets(ctx, game);
+    this.drawTethers(ctx, game);
     this.drawTowers(ctx, game, dt);
     this.drawProjectiles(ctx, game);
     this.drawEnemies(ctx, game);
@@ -232,7 +247,103 @@ export class Renderer {
       const hovered = this.hoverTower === t.id || this.ghost === t.id;
       const selected = this.selected === t.id;
       t.draw(ctx, game, dt, hovered, selected);
+      if (t.oc) this.drawOvercharge(ctx, t);
+      if (t.stun > 0) this.drawStun(ctx, t);
+      if (t.mergePop > 0) {
+        t.mergePop = Math.max(0, t.mergePop - dt);
+        const a = t.mergePop / 0.6;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a * 0.8;
+        ctx.strokeStyle = '#ffe9a8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(t.px, t.py, TILE * (0.5 + (1 - a) * 1.1), 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
+  }
+
+  // OVERCHARGED towers wear spinning gold chevrons above the platform
+  drawOvercharge(ctx, t) {
+    const n = Math.min(3, t.oc || 0);
+    ctx.save();
+    ctx.translate(t.px, t.py + TILE * 0.30);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < n; i++) {
+      const a = 0.55 + 0.35 * Math.sin(this.t * 4 - i * 0.8);
+      ctx.strokeStyle = `rgba(255,214,122,${a})`;
+      ctx.lineWidth = 1.6;
+      const y = -i * 3.2;
+      const w = 9 - i * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-w, y); ctx.lineTo(0, y - 4); ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // a Disruptor EMP leaves an arcing static cage over the tower
+  drawStun(ctx, t) {
+    ctx.save();
+    ctx.translate(t.px, t.py);
+    ctx.globalCompositeOperation = 'lighter';
+    const p = this.t * 9;
+    ctx.strokeStyle = 'rgba(192,132,252,0.85)';
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 4; i++) {
+      const a = i * (TAU / 4) + p * 0.2;
+      const r0 = TILE * 0.30, r1 = TILE * (0.48 + 0.1 * Math.sin(p + i));
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      ctx.lineTo(Math.cos(a + 0.3) * r1, Math.sin(a + 0.3) * r1 - 6);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(216,180,254,0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, TILE * 0.5, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // medic drones heal by line of sight; drawing the beams here (not in the
+  // enemy) means they pass cleanly behind the pack instead of over it
+  drawTethers(ctx, game) {
+    let medics = null;
+    for (const e of game.enemies) {
+      if (e.type !== 'medic' || !e.mech?.tetherHeal) continue;
+      (medics ||= []).push(e);
+    }
+    if (!medics) return;
+    const r2 = (2.6 * TILE) ** 2;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (const m of medics) {
+      const pulse = 0.5 + 0.5 * Math.sin(m.animT * 5);
+      for (const o of game.enemies) {
+        if (o === m || o.hp >= o.maxHp) continue;
+        const d2 = (o.x - m.x) ** 2 + (o.y - m.y) ** 2;
+        if (d2 > r2) continue;
+        ctx.strokeStyle = `rgba(74,222,128,${0.28 + pulse * 0.25})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y - (m.flying ? 7 : 0));
+        const mx = (m.x + o.x) / 2 + Math.sin(m.animT * 3 + o.id) * 6;
+        const my = (m.y + o.y) / 2 - 14;
+        ctx.quadraticCurveTo(mx, my, o.x, o.y);
+        ctx.stroke();
+        // travelling mote along the beam
+        const t = (m.animT * 1.6 + o.id * 0.3) % 1;
+        const bx = (1 - t) * (1 - t) * m.x + 2 * (1 - t) * t * mx + t * t * o.x;
+        const by = (1 - t) * (1 - t) * (m.y - 7) + 2 * (1 - t) * t * my + t * t * o.y;
+        ctx.fillStyle = 'rgba(190,255,215,0.9)';
+        ctx.beginPath(); ctx.arc(bx, by, 1.8, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 
   drawProjectiles(ctx, game) {
@@ -368,6 +479,80 @@ export class Renderer {
         ctx.lineWidth = 1.8;
         ctx.stroke();
         ctx.globalAlpha = 1;
+      } else if (e.kind === 'dmg' || e.kind === 'shatterNum') {
+        // floating damage numbers: rise, pop, fade
+        const rise = (1 - a) * 26;
+        const scale = e.kind === 'shatterNum' ? 1.15 : 1;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(1, a * 1.6);
+        ctx.translate(e.x, e.y - rise);
+        if (e.kind === 'shatterNum') {
+          ctx.font = `700 ${13 * scale}px ${MONO}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(20,40,60,0.75)';
+          const tw = ctx.measureText(e.text).width;
+          ctx.fillRect(-tw / 2 - 5, -11, tw + 10, 15);
+          ctx.fillStyle = '#c9f4ff';
+          ctx.fillText(e.text, 0, 1);
+        } else {
+          const big = e.value >= 80 ? 1.3 : e.value >= 30 ? 1.12 : 1;
+          ctx.font = `700 ${11 * big}px ${MONO}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = e.color || '#e8f6ff';
+          ctx.fillText(e.text, 0, 0);
+        }
+        ctx.restore();
+      } else if (e.kind === 'shatter') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a;
+        const r = (1 - a) * 46 + 10;
+        const grd = ctx.createRadialGradient(e.x, e.y, 2, e.x, e.y, r);
+        grd.addColorStop(0, 'rgba(255,255,255,0.95)');
+        grd.addColorStop(0.45, 'rgba(159,228,255,0.6)');
+        grd.addColorStop(1, 'rgba(60,140,200,0)');
+        ctx.fillStyle = grd;
+        ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, TAU); ctx.fill();
+        ctx.restore();
+      } else if (e.kind === 'bubble') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a * 0.9;
+        ctx.strokeStyle = 'rgba(190,235,255,0.9)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (1 + (1 - a) * 0.5), 0, TAU); ctx.stroke();
+        ctx.restore();
+      } else if (e.kind === 'emp') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a * 0.75;
+        const r = (1 - a) * (e.r || 60) + 6;
+        ctx.strokeStyle = 'rgba(216,180,254,0.9)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = 'rgba(168,85,247,0.45)';
+        ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, TAU); ctx.stroke();
+        ctx.restore();
+      } else if (e.kind === 'blink') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a * 0.85;
+        ctx.strokeStyle = 'rgba(165,180,252,0.9)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x2, e.y2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      } else if (e.kind === 'note') {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, a * 2);
+        ctx.font = `600 11px ${MONO}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(255,207,122,0.9)';
+        ctx.fillText(e.text, e.x, e.y);
+        ctx.restore();
       } else if (e.kind === 'banner') {
         ctx.globalAlpha = Math.min(1, a * 2);
         ctx.font = `600 13px ${MONO}`;

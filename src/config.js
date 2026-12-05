@@ -97,7 +97,7 @@ export const TOWERS = {
     ]
   },
   blast: {
-    name: 'Blast', cost: 80, glyph: '💥', tech: 'cannon', color: '#ffb066',
+    name: 'Blast', cost: 60, glyph: '💥', tech: 'cannon', color: '#ffb066',
     desc: 'Splash shells over an area. Ground only — cover it against air.', sub: 'Splash · ground',
     splash: 1.1, air: false, ground: true,
     levels: [
@@ -109,7 +109,7 @@ export const TOWERS = {
   cryo: {
     name: 'Cryo', cost: 50, glyph: '✳️', tech: 'frost', color: '#8fd0ff',
     desc: 'Chills every enemy it touches, stacking with anything nearby.', sub: 'Slows enemies',
-    slow: 0.42, slowTime: 1.7, air: true, ground: true,
+    slow: 0.45, slowTime: 3.0, air: true, ground: true,
     levels: [
       { dmg: 5, rate: 1.0, range: 2.8, pierce: 0 },
       { dmg: 9, rate: 1.1, range: 3.1, pierce: 1 },
@@ -117,7 +117,7 @@ export const TOWERS = {
     ]
   },
   rail: {
-    name: 'Rail', cost: 120, glyph: '⌁', tech: 'sniper', color: '#ff9ad5',
+    name: 'Rail', cost: 90, glyph: '⌁', tech: 'sniper', color: '#ff9ad5',
     desc: 'Long-range railgun. Ignores armour entirely. Prioritise heavies.', sub: 'Armour pierce',
     pierceAll: true, air: true, ground: true,
     levels: [
@@ -177,21 +177,36 @@ export const ENEMIES = {
   healer:   { name: 'Mender',   hp: 170,  speed: 0.92, armor: 3,  gold: 16,  size: 12, color: '#86efac', aura: { heal: 16, radius: 2.2 } },
   splitter: { name: 'Splitter', hp: 200,  speed: 0.95, armor: 2,  gold: 11,  size: 13, splits: 2, color: '#c084fc' },
   spawnling:{ name: 'Spawnling', hp: 60,  speed: 1.3,  armor: 0,  gold: 3,   size: 7,  color: '#e9d5ff' },
-  boss:     { name: 'Warlord',  hp: 2600, speed: 0.55, armor: 12, gold: 120, size: 22, color: '#ef4444', lives: 5, boss: true }
+  boss:     { name: 'Warlord',  hp: 2600, speed: 0.55, armor: 12, gold: 120, size: 22, color: '#ef4444', lives: 5, boss: true },
+  // ---- late-wave specialists ----------------------------------------------
+  // emp stuns towers, medic heals, phase blinks. Each `mech` block is read by
+  // the engine; the wave entries below decide when they show up.
+  emp:      { name: 'Disruptor', hp: 380, speed: 0.86, armor: 6, gold: 26, size: 14, color: '#c084fc',
+              mech: { empEvery: 5, empRadius: 1.5, empStun: 2.5 } },
+  medic:    { name: 'Medic Drone', hp: 300, speed: 0.94, armor: 4, gold: 24, size: 13, color: '#4ade80',
+              flying: true, mech: { tetherHeal: 0.03, tetherRadius: 2.6 } },
+  phase:    { name: 'Phase Runner', hp: 260, speed: 1.55, armor: 2, gold: 20, size: 11, color: '#a5b4fc',
+              mech: { blinkAt: 0.5, blinkTiles: 2 } }
 };
 
+// Damage types that bypass the Juggernaut's rapid-fire resistance.
+// Anything else hits it for 40% while it is un-chilled.
+export const RAPID_FIRE_RESIST = 0.60;
+
 // ---- waves ----------------------------------------------------------------
-// Each wave: { groups: [[type, count, gapSeconds], ...], reward, preview }
+// Each wave: { groups: [[type, count, gapSeconds], ...], reward, preview, note }
+// Specialists arrive on a schedule: EMP at wave 6+, MEDIC at 7+, PHASE at 10+.
+// Bosses land every 5th wave and enrage below half health.
 export const WAVES = [
   { groups: [['grunt', 6, 1.0]], reward: 25 },
   { groups: [['grunt', 8, 0.9], ['runner', 3, 0.7]], reward: 26 },
   { groups: [['runner', 8, 0.65]], reward: 27 },
   { groups: [['grunt', 10, 0.8], ['brute', 2, 1.6]], reward: 30 },
   { groups: [['flyer', 6, 0.9], ['grunt', 5, 0.9]], reward: 32, note: 'Air incoming' },
-  { groups: [['brute', 4, 1.3]], reward: 32 },
-  { groups: [['runner', 12, 0.45], ['flyer', 4, 1.0]], reward: 34 },
+  { groups: [['brute', 4, 1.3], ['emp', 1, 1]], reward: 32, note: 'Disruptor online' },
+  { groups: [['runner', 12, 0.45], ['flyer', 4, 1.0], ['medic', 1, 1]], reward: 34, note: 'Medic drone' },
   { groups: [['shield', 2, 2.4], ['grunt', 10, 0.7]], reward: 36, note: 'Armour!' },
-  { groups: [['splitter', 4, 1.4], ['runner', 6, 0.7]], reward: 36 },
+  { groups: [['splitter', 4, 1.4], ['runner', 6, 0.7], ['phase', 2, 1.2]], reward: 36, note: 'Phase runners' },
   { groups: [['boss', 1, 1]], reward: 60, note: '★ Warlord' },
   { groups: [['flyer', 10, 0.55], ['runner', 10, 0.5]], reward: 40 },
   { groups: [['healer', 2, 2.0], ['brute', 6, 1.0]], reward: 40 },
