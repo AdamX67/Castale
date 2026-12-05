@@ -13,6 +13,14 @@ npm run dev        # http://localhost:5173
 
 Open the page, pick a name, then choose **Practice solo**, **Create room** or join with a 5-letter code. Share the invite link (`?room=CODE`) with a friend — they land straight in your lobby.
 
+### Home screen
+
+The landing page leads with the pitch rather than a form: a perspective grid backdrop with ambient glow, a hero card (`Build the line. Hold the wave.`) with **Play solo** as the primary action, and four live stats — best wave (local + account), wave count, tower count and open rooms.
+
+- **Play solo** starts immediately; **Create / join room** scrolls to the setup panel, highlights it and focuses the callsign field.
+- Setup is one column (callsign, mode, privacy, create, then an `or join with a code` divider), with open rooms and the briefing beside it — one column on mobile, where the hero stats and buttons stack.
+- The refresh button reuses the existing room loader and also updates the live-room counter.
+
 ### Charms
 
 The shop (`B` or the SHOP button) now has two tabs. **Charms** are one-time purchases that bend the whole run — they persist until the keep falls and can only be bought *during* a game:

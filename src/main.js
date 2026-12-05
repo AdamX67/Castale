@@ -65,7 +65,18 @@ function boot() {
     applyCheats();
   });
 
+  // hero: the solo button is the primary path, the second one reveals setup
   $('btnSolo').onclick = () => startSolo();
+  $('btnMulti').onclick = () => {
+    const panel = $('setupPanel');
+    panel?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    panel?.classList.remove('nudge');
+    if (panel) { void panel.offsetWidth; panel.classList.add('nudge'); }
+    $('nameInput')?.focus();
+  };
+  $('btnRefresh').onclick = () => { refreshRooms(); };
+  paintHeroStats();
+
   $('btnCreate').onclick = () => createRoom();
   $('btnJoin').onclick = () => joinRoom();
   $('joinCode').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().slice(0, 5); });
@@ -296,6 +307,15 @@ function prettyAuthError(e) {
   return m;
 }
 
+function paintHeroStats() {
+  const best = $('heroBest');
+  if (best) best.textContent = Math.max(state.bestWave || 0, account.profile?.best_wave || 0);
+  const waves = $('heroWaves');
+  if (waves) waves.textContent = WAVES.length;
+  const towers = $('heroTowers');
+  if (towers) towers.textContent = TOWER_ORDER.length;
+}
+
 function needName() {
   if (!state.name) { $('nameInput').focus(); toast('Pick a name first'); return true; }
   return false;
@@ -304,6 +324,8 @@ function needName() {
 async function refreshRooms() {
   try {
     const rooms = await net.listRooms();
+    const heroRooms = $('heroRooms');
+    if (heroRooms) heroRooms.textContent = rooms.length;
     const box = $('roomList');
     box.innerHTML = '';
     if (!rooms.length) { box.appendChild(el('div', 'muted', 'No open rooms yet — create one.')); return; }
