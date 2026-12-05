@@ -33,11 +33,16 @@ export const net = {
   invasion: null,
 
   // ---------------- rooms ----------------
-  async createRoom(name, mode) {
+  async createRoom(name, mode, isPublic = true) {
     // 1) atomic server-side allocation (works even if table INSERTs are locked down)
     try {
-      const { data, error } = await supabase.rpc('castale_create_room', { p_name: name, p_mode: mode });
-      if (!error && data && data.code) return data.code;
+      const { data, error } = await supabase.rpc('castale_create_room', {
+        p_name: name, p_mode: mode, p_public: isPublic
+      });
+      if (!error && data && data.code) {
+        this.lastRoomError = null;
+        return { code: data.code, isPublic: data.is_public !== false };
+      }
       if (error) this.lastRoomError = error.message;
     } catch (e) { this.lastRoomError = e.message; }
 
@@ -45,9 +50,9 @@ export const net = {
     for (let attempt = 0; attempt < 6; attempt++) {
       const code = randomCode();
       const { error } = await supabase.from('castale_rooms').insert({
-        code, host_name: name, mode, status: 'lobby', player_count: 1
+        code, host_name: name, mode, status: 'lobby', player_count: 1, is_public: isPublic
       });
-      if (!error) return code;
+      if (!error) { this.lastRoomError = null; return { code, isPublic }; }
       this.lastRoomError = error.message;
       if (!/duplicate|unique/i.test(error.message)) break;
     }
@@ -63,8 +68,11 @@ export const net = {
 
   async listRooms() {
     await supabase.rpc('castale_tidy');
+    // only public lobby rooms are listed
+    const rpc = await supabase.rpc('castale_list_rooms');
+    if (!rpc.error && Array.isArray(rpc.data)) return rpc.data;
     const { data, error } = await supabase
-      .from('castale_rooms').select('*').eq('status', 'lobby')
+      .from('castale_rooms').select('*').eq('status', 'lobby').eq('is_public', true)
       .order('created_at', { ascending: false }).limit(24);
     if (error) throw error;
     return data || [];
