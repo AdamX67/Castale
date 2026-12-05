@@ -105,6 +105,13 @@ The build bar is the busiest part of the HUD, so it adapts rather than shrinking
 - Below 760 px wide (or 620 px tall) the dock becomes a single horizontally scrollable strip of 78 px cards with snap scrolling; picking a tower scrolls it into view. Icons dim and read `LOCKED / WAVE 8` until Rail unlocks.
 - Short landscape phones get a tighter card and the wave counter hides, keeping the board as large as possible.
 
+### Music & the Kalam typeface
+
+- **Music** is generated at runtime with the same Web Audio synth as the effects — there is still not a single audio file in the repo. Two layers share one lookahead scheduler: a slow `Am F C G` pad with a sparse arpeggio in the lobby, and a driving `Am Am F G` bass pulse on the board. A warlord on the map swaps in a faster, darker `Am G#m F E` boss progression, and the score stops on the results screen.
+- **Controls** — the `♪` button in the HUD (or <kbd>N</kbd>) toggles the score; <kbd>M</kbd> still mutes only the effects. The lobby's **♪ SOUND & MUSIC** chip (or right-clicking the HUD button) opens a panel with an on/off switch and a volume slider. Both settings persist in `localStorage` (`castale.music`, `castale.musicVol`).
+- **Behaviour that matters** — nothing is created before a first gesture, notes are scheduled ~1.2 s ahead from a `setInterval` lookahead (so the score keeps time while the game is paused), a scene change fades out every live voice instead of leaving notes hanging, and a backgrounded tab suspends the context.
+- **Kalam** (a hand-written brush face) is now the display typeface for the wordmark, the hero title, sheet headings and `h2`s. Body copy stays on Rajdhani and numbers stay on JetBrains Mono, so the hand-written look never hurts readability.
+
 ### Accounts & room privacy
 
 - **Create an account** from the chip in the lobby header (email + password + callsign). Sessions persist through Supabase auth, so the next visit is already signed in.
@@ -244,6 +251,8 @@ It also carries a 64-char SHA-256 `runHash` over `nickname + wave + score + kill
 index.html            screens: lobby, waiting room, game, results
 src/main.js           UI wiring, HUD, chat, multiplayer glue, unlock gating
 src/config.js         towers, enemies, waves, raid specs, map path
+src/audio.js          synthesised sound effects (no audio files)
+src/music.js          procedural score: menu / game / boss layers, lookahead scheduler
 src/sprites/atlas.js  procedural sprite atlas (towers, enemies, fx, UI buttons)
 src/game/entities.js  Tower / Enemy / projectile / particle classes (own draw + fps)
 src/game/engine.js    deterministic simulation (no DOM) — testable in Node
