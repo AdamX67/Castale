@@ -1,5 +1,4 @@
-import { TILE, COLS, ROWS, TOWERS, isBuildable } from '../config.js';
-import { GROUND_PATH } from './engine.js';
+import { TILE, MAP, TOWERS } from '../config.js';
 import { pathPulseSprite } from '../sprites/atlas.js';
 
 const FONT = '"Rajdhani", "Inter", system-ui, sans-serif';
@@ -16,14 +15,20 @@ function hexA(hex, a) {
   return `rgba(${parseInt(n.slice(0, 2), 16)},${parseInt(n.slice(2, 4), 16)},${parseInt(n.slice(4, 6), 16)},${a})`;
 }
 
-const SEGMENTS = (() => {
-  const segs = [];
-  for (let i = 1; i < GROUND_PATH.length; i++) {
-    const a = GROUND_PATH[i - 1], b = GROUND_PATH[i];
-    segs.push({ a, b, len: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) });
+const segCache = new Map();
+function segmentsFor(map) {
+  let segs = segCache.get(map.key);
+  if (!segs) {
+    const pts = map.path.map(([x, y]) => map.centre(x, y));
+    segs = [];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      segs.push({ a, b, len: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) });
+    }
+    segCache.set(map.key, segs);
   }
   return segs;
-})();
+}
 
 export class Renderer {
   constructor(canvas) {
@@ -32,8 +37,8 @@ export class Renderer {
     // a phone at 412 CSS px wide still renders 1320 model px; a 2x backing
     // store there is pure cost, so the ratio is capped by total painted pixels
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.w = COLS * TILE;
-    this.h = ROWS * TILE;
+    this.w = MAP.current.width;
+    this.h = MAP.current.height;
     this.resize();
     window.addEventListener('resize', () => this.resize());
     // layout can settle after the first paint (fonts, safe areas, orientation)
@@ -48,6 +53,17 @@ export class Renderer {
     this.hoverTower = null;
     this.t = 0;
     this.pulseSprite = pathPulseSprite();
+  }
+
+  useMap(map) {
+    this.w = map.width;
+    this.h = map.height;
+    this.canvas.style.aspectRatio = this.w + ' / ' + this.h;
+    // the stage may still be sized for the old board; measure next frame
+    this.resize();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => this.resize());
+    }
   }
 
   resize() {
@@ -91,15 +107,18 @@ export class Renderer {
     ctx.fillStyle = '#070a13';
     ctx.fillRect(0, 0, this.w, this.h);
 
-    const g = ctx.createRadialGradient(this.w * 0.6, this.h * 0.18, 30, this.w * 0.6, this.h * 0.18, this.w * 0.75);
-    g.addColorStop(0, 'rgba(72,56,150,0.30)');
-    g.addColorStop(0.5, 'rgba(38,32,84,0.12)');
+    const tall = MAP.current.key === 'tall';
+    const gx = tall ? 0.5 : 0.6, gy = tall ? 0.12 : 0.18;
+    const g = ctx.createRadialGradient(this.w * gx, this.h * gy, 30, this.w * gx, this.h * gy, Math.max(this.w, this.h) * 0.75);
+    g.addColorStop(0, tall ? 'rgba(40,110,130,0.28)' : 'rgba(72,56,150,0.30)');
+    g.addColorStop(0.5, tall ? 'rgba(26,60,80,0.12)' : 'rgba(38,32,84,0.12)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, this.w, this.h);
 
     ctx.strokeStyle = 'rgba(126,132,200,0.05)';
     ctx.lineWidth = 1;
+    const COLS = MAP.current.cols, ROWS = MAP.current.rows;
     for (let x = 1; x < COLS; x++) {
       ctx.beginPath(); ctx.moveTo(x * TILE + 0.5, 0); ctx.lineTo(x * TILE + 0.5, this.h); ctx.stroke();
     }
@@ -107,7 +126,7 @@ export class Renderer {
       ctx.beginPath(); ctx.moveTo(0, y * TILE + 0.5); ctx.lineTo(this.w, y * TILE + 0.5); ctx.stroke();
     }
 
-    const v = ctx.createRadialGradient(this.w / 2, this.h / 2, this.h * 0.32, this.w / 2, this.h / 2, this.w * 0.78);
+    const v = ctx.createRadialGradient(this.w / 2, this.h / 2, Math.min(this.w, this.h) * 0.3, this.w / 2, this.h / 2, Math.max(this.w, this.h) * 0.8);
     v.addColorStop(0, 'rgba(0,0,0,0)');
     v.addColorStop(1, 'rgba(0,0,0,0.68)');
     ctx.fillStyle = v;
@@ -116,8 +135,9 @@ export class Renderer {
 
   lanePath(ctx) {
     ctx.beginPath();
-    ctx.moveTo(GROUND_PATH[0].x, GROUND_PATH[0].y);
-    for (let i = 1; i < GROUND_PATH.length; i++) ctx.lineTo(GROUND_PATH[i].x, GROUND_PATH[i].y);
+    const pts = MAP.current.path.map(([x, y]) => MAP.current.centre(x, y));
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
   }
 
   drawLane(ctx) {
@@ -167,7 +187,7 @@ export class Renderer {
     const speed = 190;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const seg of SEGMENTS) {
+    for (const seg of segmentsFor(MAP.current)) {
       const count = Math.max(1, Math.floor(seg.len / 220));
       for (let i = 0; i < count; i++) {
         const phase = ((this.t * speed) + i * 260) % (seg.len + PW);
@@ -188,9 +208,9 @@ export class Renderer {
 
   drawSockets(ctx, game) {
     const occupied = new Set(game.towers.map(t => t.x + ',' + t.y));
-    for (let y = 0; y < ROWS; y++) {
-      for (let x = 0; x < COLS; x++) {
-        if (occupied.has(x + ',' + y) || !isBuildable(x, y)) continue;
+    for (let y = 0; y < MAP.current.rows; y++) {
+      for (let x = 0; x < MAP.current.cols; x++) {
+        if (occupied.has(x + ',' + y) || !MAP.current.isBuildable(x, y)) continue;
         if (((x + y) % 3) !== 0) continue;
         const cx = x * TILE + TILE / 2, cy = y * TILE + TILE / 2;
         const near = this.ghost && Math.abs(this.ghost.tx - x) <= 1 && Math.abs(this.ghost.ty - y) <= 1;
@@ -229,7 +249,7 @@ export class Renderer {
 
   // ------------------------------------------------------------------ core
   drawCore(ctx, game) {
-    const last = GROUND_PATH[GROUND_PATH.length - 1];
+    const last = MAP.current.core;
     const x = last.x, y = last.y;
     const danger = game.lives <= 5;
     const c1 = danger ? '#ff6b81' : '#ffcf7a';

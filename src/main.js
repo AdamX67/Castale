@@ -1,7 +1,7 @@
 import './style.css';
 import { Game, posAlongPath } from './game/engine.js';
 import { Renderer } from './game/render.js';
-import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, isBuildable } from './config.js';
+import { TOWERS, TOWER_ORDER, RAID_SENDERS, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, chooseMapForScreen, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
 import { wireAdmin } from './admin.js';
@@ -88,6 +88,9 @@ function boot() {
   $('btnRefresh').onclick = () => { refreshRooms(); };
   paintHeroStats();
   paintResume();
+  const storedMap = localStorage.getItem('castale.map') || 'auto';
+  const mapRadio = document.querySelector(`input[name=map][value="${storedMap}"]`);
+  if (mapRadio) mapRadio.checked = true;
 
   $('btnCreate').onclick = () => createRoom();
   $('btnJoin').onclick = () => joinRoom();
@@ -503,6 +506,7 @@ async function createRoom() {
   if (needName()) return;
   const mode = document.querySelector('input[name=mode]:checked').value;
   const isPublic = (document.querySelector('input[name=privacy]:checked')?.value || 'public') === 'public';
+
   state.roomPublic = isPublic;
   try {
     const created = await net.createRoom(state.name, mode, isPublic);
@@ -652,8 +656,28 @@ function wireNet() {
 }
 
 // ============================================================== game screen
+function readMapChoice() {
+  const picked = document.querySelector('input[name=map]:checked')?.value || 'auto';
+  localStorage.setItem('castale.map', picked);
+  return picked;
+}
+
+function applyMapChoice({ restoredMap } = {}) {
+  // read the radio at game start so a changed picker always takes effect
+  const radio = document.querySelector('input[name=map]:checked');
+  if (radio) localStorage.setItem('castale.map', radio.value);
+  const picked = radio?.value || localStorage.getItem('castale.map') || 'auto';
+  // explicit player choice wins, then a resumed run's own map, then the screen
+  const want = picked !== 'auto' ? picked : (restoredMap || chooseMapForScreen().key);
+  MAP.current = MAPS[want] || MAPS.wide;
+  state.mapKey = MAP.current.key;
+  if (state.renderer) state.renderer.useMap(MAP.current);
+  return MAP.current;
+}
+
 function beginGame(restored = null) {
-  state.game = restored || new Game({ mode: state.mode, ...state.cheats });
+  const map = applyMapChoice({ restoredMap: restored ? restored.map.key : null });
+  state.game = restored || new Game({ mode: state.mode, ...state.cheats, map: map.key });
   applyCheats();
   if (state.mode === 'versus') state.game.role = state.owner === state.name ? 'host' : 'guest';
   if (state.oppRef) state.game.rival = state.oppRef;
@@ -665,6 +689,8 @@ function beginGame(restored = null) {
   if (!state.renderer) {
     state.renderer = new Renderer($('board'));
     wireBoard();
+  } else {
+    state.renderer.useMap(MAP.current);
   }
   renderShop();
   renderInspector();

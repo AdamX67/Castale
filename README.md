@@ -63,11 +63,22 @@ The shop (`B` or the SHOP button) now has two tabs. **Charms** are one-time purc
 
 Prices scale 4% per wave so late-run buys are a real decision. Owned charms appear as a strip above the build dock, and the shop tile flips to `ACTIVE THIS RUN`. Effects live in `Game.charm()` / `Game.buyCharm()` and are applied at the exact point that matters — bounty on kill, armour in `damage()`, speed in `updateEnemies()`, interest in `endWave()` — so none of them is cosmetic.
 
+### Two maps
+
+| Map | Grid | Notes |
+| --- | --- | --- |
+| **The Long Road** | 30 × 16 (1320×704) | the original wide board; desktop default |
+| **The Spiral Keep** | 16 × 24 (704×1056) | portrait board that winds down to the keep; phone default |
+
+`MAPS` in `config.js` builds each map from `{ cols, rows, path, air }` — axis-aligned segments only (a diagonal throws instead of hanging). `MAP.current` is the board in play: the engine caches per-map path lengths, and the renderer reads its width, grid, lane and core through it, so adding a map is a config entry rather than a code change.
+
+Map choice is a three-way picker in the lobby — **Auto**, **30 × 16**, **16 × 24** — persisted in `localStorage`. Auto picks the portrait board when the viewport is portrait and no wider than 760px. An explicit pick always wins; a resumed run keeps its own map, and the map key is written into saves.
+
 ### Board size on phones
 
 The map is 30x16 tiles, so on a portrait phone the *width* is the limit: at 412px wide it renders about 408x218. Two changes help:
 
-- The board now fills its stage (2px padding instead of 16px, full width, `100dvh` rows), and the dock is split into a controls row plus the tower strip so nothing is clipped.
+- The board fills its stage (2px padding, full width, `100dvh` rows), the dock is split into a controls row plus the tower strip so nothing is clipped, and portrait phones get the **16×24** board: on a Pixel 7 that's 408×612 instead of 408×218, roughly 2.8× the playable area, with tiles growing from 13.6px to 25.5px.
 - A **zoom** button joins the controls on small screens (100% → 150% → 200%, remembered in `localStorage`). Zoomed in, the board expands past the stage and pans — 150% makes tiles about 20px, which is tappable.
 - The canvas backing store now matches the rendered size (`cssWidth / 1320`, so 1x on a phone) instead of always 2x, and re-measures on `ResizeObserver` and orientation change.
 
