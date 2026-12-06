@@ -1160,8 +1160,6 @@ p { line-height: 1.55; }
   border: 1px solid rgba(255,214,122,.42);
 }
 .gemBalance { margin-left: auto; margin-right: 8px; font: 700 12px var(--mono, monospace); color: #ffe9a8; }
-.metaSheet { max-width: 460px; }
-.metaPane { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
 .rememberRow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #a9b8d6; }
 
 /* labelled field used by the account sheet: a small caps label above a dark,
@@ -1188,8 +1186,9 @@ p { line-height: 1.55; }
 }
 .field input::placeholder { color: var(--dim2); }
 /* the PIN is four digits: space them out and keep the mono face */
-#metaPin { font-family: var(--mono); letter-spacing: 0.42em; font-size: 15px; }
-#metaNick { letter-spacing: 0.02em; }
+/* the old nickname/PIN inputs are gone; the email fields take their place */
+#authEmail { letter-spacing: 0.02em; }
+#authPass { font-family: var(--mono); letter-spacing: 0.14em; }
 
 .bMode {
   font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.12em;

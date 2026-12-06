@@ -116,7 +116,8 @@ The build bar is the busiest part of the HUD, so it adapts rather than shrinking
 
 - **Sign in with email and password** — that is the only way in. The chip in the lobby header opens the same sheet, and pressing **PLAY SOLO**, **CREATE ROOM** or **DAILY CHALLENGE** without a session opens it for you. Sessions persist through Supabase auth, so the next visit is already signed in.
 - **The callsign is not editable.** It is derived from the email (`adamle11046@gmail.com` → `adamle11046`), shown in the lobby as a locked, dimmed read-out with a "from your account" note, and follows the account everywhere: the HUD, rooms, chat and the leaderboard. Renaming yourself by retyping it was the old behaviour and is gone.
-- Because `castale_submit_run` looks players up **by nickname**, an email account needs a nickname row or it could sign in and still lose every run with *"Sign in to post a score"*. `castale_ensure_nickname(nickname)` creates or adopts that row for the signed-in user, records ownership in `castale_nickname_owners`, and derives an unguessable PIN hash so the row cannot be claimed through the PIN path. A taken nickname falls back to a suffixed variant instead of blocking the sign-in.
+- An email account still needs a nickname row, or it could sign in and still lose every run with *"Sign in to post a score"*. `castale_ensure_nickname(nickname)` creates or adopts that row for the signed-in user, records ownership in `castale_nickname_owners`, and stamps the legacy `pin_hash` column with a server-side derived value so the row cannot be claimed by any other path. A taken nickname falls back to a suffixed variant instead of blocking the sign-in.
+- **The session decides whose row a call touches.** `castale_submit_run`, `castale_report_run`, `castale_report_wave`, `castale_check_unlock` and `castale_publish_map` all resolve the player through `castale_my_nickname()` and ignore the nickname argument the browser sends. A forged nickname can therefore no longer post scores to, or publish maps under, somebody else's name.
 - Profiles live in `castale_profiles`: display name, **best wave**, **Rail unlock**, and games played. They're restored on load and saved through `castale_report_progress()` at the end of every run.
 - **Room privacy** is chosen at creation:
   - **Public** — appears in the lobby list for anyone to join.
@@ -219,7 +220,9 @@ Other players' maps appear under the editor's **COMMUNITY MAPS** list and play i
 
 ## Accounts, gems & cosmetics
 
-Sign in from the lobby chip with a **nickname + 4-digit PIN** — the same nickname with a different PIN is refused. PINs are SHA-256 hashed (`sha256(nickname:pin)`) and only ever compared inside the `castale_account_auth` function, so the hash never reaches the browser. No account is needed to play: **PLAY AS GUEST** keeps everything in `localStorage` and syncs nothing.
+Sign in from the lobby chip with **email + password** (Supabase Auth). There is no nickname and no PIN field anywhere in the client: the old `castale_account_auth(nickname, pin_hash)` path has been revoked, along with `castale_buy_skin` and `castale_equip`, so the only way in is a real email session. Cosmetics are read and written by the session's own user id (`auth.uid()` → `castale_my_nickname()`), never by a client-supplied nickname.
+
+No account is needed to play: **PLAY AS GUEST** keeps everything in `localStorage`, renders every owned cosmetic locally, and syncs nothing.
 
 **Gems** pay out per cleared wave and per boss: `wave × 10 + ⌊wave / 5⌋ × 50`. The server computes this itself from the submitted wave, so a forged score cannot mint gems.
 
@@ -236,7 +239,7 @@ Sign in from the lobby chip with a **nickname + 4-digit PIN** — the same nickn
 
 ### Signing in as an administrator
 
-Admin is an **email**, not a nickname. `castale_admins` lists the allow-listed addresses (`adamle11046@gmail.com` is the owner row), and every admin RPC re-checks `auth.jwt() ->> 'email'` inside `castale_require_admin()`. So the way in is the ordinary **email + password** form: sign in with an allow-listed address and the `ADMIN` button appears. The lobby's nickname + PIN login is a separate, lightweight identity for playing — it can never become an admin, because a 3–15 character nickname cannot match an email and the PIN check runs in Postgres on `sha256(nickname:pin)`.
+Admin is an **email**, not a nickname. `castale_admins` lists the allow-listed addresses (`adamle11046@gmail.com` is the owner row), and every admin RPC re-checks `auth.jwt() ->> 'email'` inside `castale_require_admin()`. So the way in is the ordinary **email + password** form: sign in with an allow-listed address and the `ADMIN` button appears. This is now the same form everyone uses — there is no second, nickname-based login to escalate from.
 
 Hiding the button is only cosmetic. Someone with the URL and no allow-listed session gets `not_authorised` from the database.
 
@@ -348,7 +351,7 @@ It also carries a 64-char SHA-256 `runHash` over `nickname + wave + score + kill
 
 Both `<button>` and `<input>` get a global reset (`font: inherit`, transparent background, `appearance: none`), because the user-agent's default fill is a light grey/white that glares on this theme. Anything that should look interactive opts back in with a class.
 
-- **Text fields** use `.input` or the labelled `.field` wrapper: a small-caps mono label above a dark inset field, with a violet focus ring. The PIN field is monospaced with wide tracking so four digits read as four digits. `<select>` and the gold-amount number field follow the same treatment.
+- **Text fields** use `.input` or the labelled `.field` wrapper: a small-caps mono label above a dark inset field, with a violet focus ring. `<select>` and the gold-amount number field follow the same treatment.
 - **Autofill** is themed too: Chrome's yellow/white autofill fill is replaced with an inset box shadow in the panel colour, so a saved nickname does not flash white on load.
 - **Native controls keep their own look** — checkboxes and radios opt back into `appearance: auto`, since a fully reset checkbox is invisible.
 - Placeholders use `--dim2` rather than the UA grey, which is unreadable at this contrast.

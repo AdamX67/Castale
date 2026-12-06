@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Meta UI: the account modal (nickname + PIN), the cosmetics shop, the badge
+// Meta UI: the account chip, the cosmetics shop, the badge
 // rack and the leaderboard with its podium and rival tracker.
 //
 // Everything renders from `meta.state`, so one paint call keeps the lobby, the
@@ -28,7 +28,6 @@ export function initMetaUI({ toast } = {}) {
   toastFn = toast || toastFn;
   // a missing element must never take the whole boot down
   const step = (n, f) => { try { f(); } catch (e) { console.warn('[castale] meta UI:', n, e.message); } };
-  step('account', wireAccountModal);
   step('shop', wireShop);
   step('board', wireLeaderboard);
   meta.onChange(() => {
@@ -45,72 +44,9 @@ export function initMetaUI({ toast } = {}) {
 }
 
 // ------------------------------------------------------------------ logging in
-function wireAccountModal() {
-  const modal = $('metaModal');
-  if (!modal) return;
-
-  const tab = which => {
-    for (const id of ['login', 'guest']) {
-      $(`mtab-${id}`)?.classList.toggle('active', which === id);
-      $(`mpane-${id}`)?.classList.toggle('hidden', which !== id);
-    }
-  };
-  $('mtab-login').onclick = () => tab('login');
-  $('mtab-guest').onclick = () => tab('guest');
-  $('metaClose').onclick = () => modal.classList.add('hidden');
-  modal.onclick = e => { if (e.target === modal) modal.classList.add('hidden'); };
-
-  const submit = async () => {
-    const nick = $('metaNick').value;
-    const pin = $('metaPin').value;
-    const remember = $('metaRemember').checked;
-    const err = $('metaError');
-    err.textContent = '';
-    const btn = $('metaSubmit');
-    btn.disabled = true;
-    btn.textContent = 'CONNECTING…';
-    try {
-      const res = await meta.signIn(nick, pin, remember);
-      if (!res.ok) { err.textContent = res.error; return; }
-      modal.classList.add('hidden');
-      toastFn(res.offline ? 'Signed in offline — progress syncs when you reconnect'
-        : res.created ? `Account created — welcome, ${res.account.nickname}`
-        : `Welcome back, ${res.account.nickname}`);
-      if (res.account?.nickname) applyNameLocally(res.account.nickname);
-    } catch (e) {
-      err.textContent = 'Could not reach the server — try again';
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'CONNECT';
-    }
-  };
-  $('metaSubmit').onclick = submit;
-  $('metaPin').addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
-  $('metaNick').addEventListener('keydown', e => { if (e.key === 'Enter') $('metaPin').focus(); });
-
-  $('metaGuest').onclick = () => {
-    modal.classList.add('hidden');
-    toastFn('Playing as a guest — you can claim an account any time');
-  };
-  $('metaSignOut').onclick = () => {
-    meta.signOut();
-    modal.classList.add('hidden');
-    toastFn('Signed out');
-  };
-
-  // This modal is no longer the way in: signing in is email + password now,
-  // so the lobby chip belongs to wireAccount() (main.js). Keeping a second
-  // handler here would silently overwrite that one — both assign .onclick,
-  // and whoever runs last wins.
-}
-
-// keep the lobby callsign in step with the account nickname
-function applyNameLocally(nick) {
-  const input = $('nameInput');
-  if (!input) return;
-  input.value = nick;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-}
+// There is no login UI here. Signing in is the email + password sheet in
+// account.js; the chip only mirrors the session it produces. The old
+// nickname + PIN modal is gone and nothing below depends on it.
 
 export function paintAccountChip() {
   const s = meta.state;
@@ -124,8 +60,6 @@ export function paintAccountChip() {
       : 'email + password';
     if (av) av.textContent = s.signedIn ? (s.nickname[0] || '?').toUpperCase() : '?';
   }
-  const out = $('metaSignOut');
-  if (out) out.classList.toggle('hidden', !s.signedIn);
 }
 
 function chipLabel() {

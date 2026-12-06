@@ -73,7 +73,8 @@ export function initMapEditor({ toast, onTest } = {}) {
     const bad = validateMapDef(def);
     if (bad) { state.error = bad; paintInfo(); return; }
     if (!def.name || def.name.trim().length < 3) { state.error = 'Give the map a name first'; paintInfo(); return; }
-    if (!meta.isSignedIn) { state.error = 'Sign in with a nickname to publish'; paintInfo(); return; }
+    // publishing is an email-session action now; there is no nickname to give
+    if (!meta.isSignedIn) { state.error = 'Sign in with your email to publish'; paintInfo(); return; }
     const btn = $('editorPublish');
     btn.disabled = true;
     btn.textContent = 'PUBLISHING…';
