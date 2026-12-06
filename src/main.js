@@ -463,7 +463,24 @@ function wireAccount() {
     }
   };
 
-  account.onChange = paint;
+  // Every time the email session changes, the cosmetic view follows it: gems,
+  // skins and badges live on the nickname row the account owns. Without this
+  // the shop would keep showing whatever was cached from a previous player.
+  account.onChange = user => {
+    paint();
+    if (!user) {
+      meta.signOut();
+      return;
+    }
+    meta.syncFromSession(account.displayName || '').then(res => {
+      // the server row is the authority on the callsign, not the email guess
+      if (res?.ok && res.state?.nickname) {
+        state.name = res.state.nickname;
+        try { localStorage.setItem('castale.name', state.name); } catch {}
+      }
+      paintNameField();
+    }).catch(() => {});
+  };
   account.init().then(paint).catch(paint);
 
   chip.onclick = () => { modal.classList.remove('hidden'); paint(); };
@@ -534,7 +551,6 @@ function wireAccount() {
     state.authMode = mode;
     $('tabSignIn').classList.toggle('active', mode === 'signin');
     $('tabSignUp').classList.toggle('active', mode === 'signup');
-    $('signUpFields').classList.toggle('hidden', mode !== 'signup');
     $('authSubmit').textContent = mode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
     $('accountTitle').textContent = mode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
     $('authPass').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
@@ -546,9 +562,9 @@ function wireAccount() {
   const submit = async () => {
     const email = $('authEmail').value.trim();
     const pass = $('authPass').value;
-    const name = $('authName').value.trim() || email.split('@')[0];
+    // no callsign to type: the nickname comes from the email and is locked
     const signup = state.authMode === 'signup';
-    const invalid = account.validate(email, pass, signup ? name : null);
+    const invalid = account.validate(email, pass);
     if (invalid) return showError(invalid);
 
     $('authError').classList.add('hidden');
@@ -556,7 +572,7 @@ function wireAccount() {
     $('authSubmit').textContent = signup ? 'CREATING…' : 'SIGNING IN…';
     try {
       if (signup) {
-        const res = await account.signUp(email, pass, name);
+        const res = await account.signUp(email, pass);
         if (res.needsConfirm) {
           showError('Account created — check your email to confirm, then sign in.');
           setMode('signin');
@@ -568,6 +584,8 @@ function wireAccount() {
       // The email is the identity, so the nickname is derived from it once and
       // then locked. The server row is what makes runs postable at all.
       await lockNicknameFor(email);
+      // the nickname row exists now, so pull the gems/skins it owns
+      await meta.syncFromSession(state.name);
       modal.classList.add('hidden');
       paint();
       refreshUnlocks();
@@ -587,9 +605,8 @@ function wireAccount() {
   };
 
   // Give the signed-in email account a nickname it owns, derive the callsign
-  // from it, and never ask the player to type either again. The PIN path can
-  // still sign in to an existing nickname account; this is what an email
-  // account gets instead, so every run lands on one row.
+  // from it, and never ask the player to type either again. There is no PIN
+  // path left: this row is created by the session, so every run lands on it.
   const lockNicknameFor = async (email) => {
     // an account that already has a display name keeps it — the instruction is
     // "don't change the nickname" — and only a brand-new account derives one
@@ -628,7 +645,7 @@ function wireAccount() {
     if (!res.ok) return showError(res.error);
     showError('Reset link sent to ' + email + ' — open it to choose a new password.');
   };
-  ['authEmail', 'authPass', 'authName'].forEach(id => {
+  ['authEmail', 'authPass'].forEach(id => {
     $(id).addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
   });
 

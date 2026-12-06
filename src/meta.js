@@ -1,8 +1,12 @@
 // ---------------------------------------------------------------------------
-// Castale meta: nickname + PIN accounts, gems, tower skins and badges.
+// Castale meta: the signed-in player's gems, tower skins and badges.
+//
+// Authentication is NOT here any more — it is Supabase email + password in
+// account.js. This module only mirrors the cosmetics/gem view of the server
+// row that the signed-in account owns.
 //
 // Everything here talks to SECURITY DEFINER RPCs, never to the tables: the
-// pin hash and the gem balance are only ever read back through those
+// server row and the gem balance are only ever read back through those
 // functions, so a tampered client cannot mint gems or edit a leaderboard.
 //
 // Offline is a first-class state. If Supabase is unreachable the same
@@ -12,7 +16,6 @@
 import { supabase } from './net.js';
 
 const KEY = 'castale.meta';
-export const PIN_SALT_SEP = ':';
 export const RUN_SALT = 'NEON_TD_SALT_2026';
 
 export const SKINS = {
@@ -42,7 +45,6 @@ export async function sha256(text) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export const pinHash = (nickname, pin) => sha256(nickname.trim().toLowerCase() + PIN_SALT_SEP + pin);
 export const runHash = (nickname, wave, score, kills) =>
   sha256(nickname.trim().toLowerCase() + wave + score + kills + RUN_SALT);
 
@@ -82,7 +84,7 @@ export async function ensureNickname(email, displayName) {
 }
 
 const blank = () => ({
-  signedIn: false, nickname: '', pin: '', gems: 0, skin: 'neon',
+  signedIn: false, nickname: '', gems: 0, skin: 'neon',
   badges: [], equipped: null, owned: [], bestWave: 0, runs: 0, online: false
 });
 
@@ -119,7 +121,6 @@ class Meta {
     this.state.skin = SKINS[this.state.skin] ? this.state.skin : 'neon';
     this.state.equipped = this.state.badges.includes(this.state.equipped) ? this.state.equipped : null;
     this.state.nickname = typeof this.state.nickname === 'string' ? this.state.nickname.slice(0, 15) : '';
-    this.state.pin = typeof this.state.pin === 'string' ? this.state.pin : '';
     this.state.signedIn = !!this.state.signedIn && !!this.state.nickname;
   }
 
@@ -147,45 +148,44 @@ class Meta {
   owns(skin) { return skin === 'neon' || (Array.isArray(this.state.owned) && this.state.owned.includes(skin)); }
 
   // -- auth ---------------------------------------------------------------
-  validateCredentials(nickname, pin) {
-    const n = (nickname || '').trim();
-    if (n.length < 3 || n.length > 15) return 'Nickname must be 3-15 characters';
-    if (!/^[A-Za-z0-9_\- ]+$/.test(n)) return 'Letters, numbers, spaces, - and _ only';
-    if (!/^\d{4}$/.test(pin || '')) return 'PIN must be exactly 4 digits';
-    return null;
-  }
+  // Signing in is Supabase email + password (see account.js). `meta` no longer
+  // authenticates anyone: it keeps the local cosmetic/gem view, and pulls the
+  // server's numbers through `syncFromSession()` once account.js has a session.
+  // The nickname is never chosen here, and the PIN path is gone.
 
-  async signIn(nickname, pin, remember = true) {
-    const bad = this.validateCredentials(nickname, pin);
-    if (bad) { console.log('META signIn invalid', bad); return { ok: false, error: bad }; }
-    const nick = nickname.trim().toLowerCase();
-    const hash = await pinHash(nick, pin);
+  /** The nickname the server assigned to this session, or ''. */
+  get serverNickname() { return this.state.signedIn ? this.state.nickname : ''; }
 
+  /**
+   * Load the signed-in player's gems, skins and badges. The server is the
+   * source of truth for all of it; the local copy is only a cache so the shop
+   * paints before the round trip lands.
+   */
+  async syncFromSession(nickname) {
+    const nick = String(nickname || '').trim().toLowerCase();
+    if (!nick) { this.signOut(); return { ok: false, error: 'No session' }; }
     try {
-      const { data, error } = await supabase.rpc('castale_account_auth', {
-        p_nickname: nick, p_pin_hash: hash
-      });
+      const { data, error } = await supabase.rpc('castale_load_shop');
       if (error) throw error;
-      if (!data?.ok) return { ok: false, error: data?.error || 'Could not sign in' };
-      const a = data.account;
+      if (!data?.ok) {
+        // signed in but no nickname row yet: keep the local view, try again later
+        this._set({ signedIn: true, nickname: nick, online: false });
+        return { ok: false, error: data?.error || 'No profile yet' };
+      }
       this._set({
-        signedIn: true, nickname: a.nickname, pin: remember ? pin : '',
-        gems: a.gems, skin: a.skin, badges: a.badges || ['rookie'],
-        equipped: a.equipped, owned: a.owned || [], bestWave: a.best_wave, runs: a.runs,
+        signedIn: true, nickname: data.nickname || nick,
+        gems: Number(data.gems) || 0, skin: data.skin || 'neon',
+        badges: Array.isArray(data.badges) ? data.badges : ['rookie'],
+        equipped: data.equipped || null,
+        owned: Array.isArray(data.owned) ? data.owned : [],
+        bestWave: Number(data.best_wave) || 0, runs: Number(data.runs) || 0,
         online: true
       });
-      return { ok: true, account: a };
-    } catch (e) {
-      // offline: hand back the local profile if the pin matches
-      const local = this._localAccount(nick);
-      if (local && local.hash === hash) {
-        this._set({ ...local.state, online: false, pin: remember ? pin : '' });
-        return { ok: true, offline: true, account: local.state };
-      }
-      if (local) return { ok: false, error: 'Wrong PIN for that nickname' };
-      this._set({ ...blank(), signedIn: true, nickname: nick, pin: remember ? pin : '', badges: ['rookie'], online: false });
-      this._localWrite(nick, hash, this.state);
-      return { ok: true, offline: true, created: true, account: this.state };
+      return { ok: true, state: this.state };
+    } catch {
+      // offline: keep whatever is on this device so the shop still renders
+      this._set({ signedIn: true, nickname: nick, online: false });
+      return { ok: false, error: 'offline' };
     }
   }
 
@@ -193,23 +193,6 @@ class Meta {
     this.state = blank();
     this._save();
     this._emit();
-  }
-
-  async claimAccount(nickname, pin) {
-    return this.signIn(nickname, pin, true);
-  }
-
-  // -- offline account store (hash only, never the pin) -------------------
-  _localAll() {
-    try { return JSON.parse(localStorage.getItem('castale.localAccounts') || '{}'); } catch { return {}; }
-  }
-  _localAccount(nick) { return this._localAll()[nick] || null; }
-  _localWrite(nick, hash, state) {
-    try {
-      const all = this._localAll();
-      all[nick] = { hash, state: { ...state, pin: '' } };
-      localStorage.setItem('castale.localAccounts', JSON.stringify(all));
-    } catch { /* ignore */ }
   }
 
   // -- shop ---------------------------------------------------------------
@@ -222,11 +205,8 @@ class Meta {
 
     if (this.state.online && this.state.signedIn) {
       try {
-        const { data, error } = await supabase.rpc('castale_buy_skin', {
-          p_nickname: this.state.nickname,
-          p_pin_hash: await pinHash(this.state.nickname, this.state.pin),
-          p_skin: skin
-        });
+        // the price is re-decided in Postgres; nothing about it is sent here
+        const { data, error } = await supabase.rpc('castale_buy_skin_email', { p_skin: skin });
         if (error) throw error;
         if (!data?.ok) return { ok: false, error: data?.error || 'Purchase failed' };
         this._set({ gems: data.gems, skin, owned: [...this.state.owned, skin] });
@@ -252,9 +232,7 @@ class Meta {
 
     if (this.state.online && this.state.signedIn) {
       try {
-        await supabase.rpc('castale_equip', {
-          p_nickname: this.state.nickname,
-          p_pin_hash: await pinHash(this.state.nickname, this.state.pin),
+        await supabase.rpc('castale_equip_email', {
           p_badge: badge ?? null, p_skin: skin ?? null
         });
       } catch { /* equip still applied locally */ }

@@ -493,11 +493,6 @@
       <input id="authEmail" class="input" type="email" autocomplete="email" placeholder="warden@example.com" />
       <label class="lbl">Password</label>
       <input id="authPass" class="input" type="password" autocomplete="current-password" placeholder="••••••••" />
-      <div id="signUpFields" class="hidden">
-        <label class="lbl">Callsign</label>
-        <input id="authName" class="input" maxlength="16" placeholder="Warden" />
-        <p class="muted small">Your callsign is shown to other players and saved with your profile.</p>
-      </div>
 
       <button id="authSubmit" class="btn primary wide">SIGN IN</button>
       <button id="authForgot" type="button" class="linkBtn">Forgot password?</button>
@@ -619,41 +614,6 @@
 
 <div id="toast" class="toast"></div>
 <script type="module" src="/src/main.js"></script>
-
-<!-- ===================== ACCOUNT (nickname + PIN) ===================== -->
-<div id="metaModal" class="overlay hidden">
-  <div class="sheet metaSheet" role="dialog" aria-label="Account">
-    <header class="sheetHead">
-      <h3 id="authTitle">PLAYER LOGIN</h3>
-      <button id="metaClose" class="iconBtn">✕</button>
-    </header>
-
-    <div class="shopTabs">
-      <button id="mtab-login" class="authTab active">PLAYER LOGIN / SIGN UP</button>
-      <button id="mtab-guest" class="authTab">PLAY AS GUEST</button>
-    </div>
-
-    <div id="mpane-login" class="metaPane">
-      <p class="muted">Your nickname and a 4-digit PIN are all it takes. New nicknames are created automatically; a known nickname needs the same PIN.</p>
-      <label class="field"><span>NICKNAME</span>
-        <input id="metaNick" maxlength="15" placeholder="3-15 characters" autocomplete="username" />
-      </label>
-      <label class="field"><span>SECRET PIN</span>
-        <input id="metaPin" type="password" inputmode="numeric" maxlength="4" placeholder="4 digits" autocomplete="current-password" />
-      </label>
-      <label class="rememberRow"><input id="metaRemember" type="checkbox" checked /> <span>Remember me on this device</span></label>
-      <p id="metaError" class="formError"></p>
-      <button id="metaSubmit" class="btn primary wide">CONNECT</button>
-      <p class="muted tiny">PINs are hashed with SHA-256 and never stored in plain text. Play offline at any time.</p>
-      <button id="metaSignOut" class="btn danger wide hidden">SIGN OUT</button>
-    </div>
-
-    <div id="mpane-guest" class="metaPane hidden">
-      <p class="muted">Jump straight in. Guest progress (gems, skins, badges) is saved on this device and can be claimed by an account later.</p>
-      <button id="metaGuest" class="btn primary wide">PLAY AS GUEST</button>
-    </div>
-  </div>
-</div>
 
 <!-- ===================== COSMETICS SHOP ===================== -->
 <div id="cosmeticModal" class="overlay hidden">

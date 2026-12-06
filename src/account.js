@@ -223,10 +223,10 @@ export const account = {
 
   get isSignedIn() { return !!this.user; },
 
-  validate(email, password, name) {
+  // email + password only: there is no third field to validate
+  validate(email, password) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Enter a valid email';
     if (!password || password.length < 6) return 'Password needs at least 6 characters';
-    if (name != null && name.trim().length < 3) return 'Callsign needs at least 3 characters';
     return null;
   }
 };
