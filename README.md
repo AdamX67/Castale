@@ -347,6 +347,35 @@ It also carries a 64-char SHA-256 `runHash` over `nickname + wave + score + kill
 - **One delegated listener.** Controls injected later (shop cards, admin rows, community maps) animate without re-binding anything.
 - **Reduced motion is honoured on both sides.** The media query neutralises the animations and `wireJelly()` returns early, so a user who asked for stillness gets a plain press.
 
+## Playing on a phone
+
+The board is 30x16, so a phone held upright has no room for it: the stage gets
+whatever is left between the HUD and the tower dock, which used to be a strip of
+tiles too small to tap. Castale now asks for landscape in three steps
+(`src/orientation.js`):
+
+1. **Real rotation.** On a phone that allows it, `screen.orientation.lock('landscape')`
+   turns the tab on the first tap.
+2. **Rotated shell.** Where the platform refuses — iOS Safari has no such API, and
+   an Android rotation lock wins — `.gameRoot` (and the lobby, waiting room,
+   results, sheets, chat and the 1v1 drawer) is turned 90 degrees with a CSS
+   transform, so the phone is held upright while the game reads sideways. The
+   stage is sized `100dvh x 100dvw` and rotated about its own corner, so it lands
+   exactly on the screen with no JS-written sizes.
+3. **A card asking for a real turn**, only when the viewport is too short to give
+   the rotated shell a usable width. **PLAY UPRIGHT ANYWAY** opts out
+   (`castale.landscape = off`).
+
+Because the canvas itself is never rotated, the drawing code is unchanged: only
+the *input* is un-rotated, in `Renderer.clientToModel()`. A tap is mapped through
+the rotated screen box back into model space, so it hits the tile the player is
+looking at, and the range preview and aimed powers follow the same path.
+
+The map picker follows the stage as well (`fitMapToStage`): the tall 16x24 board
+is kept only for a genuinely portrait stage, and a wide preset picked on an
+upright phone is swapped for the wide/tall board that actually fits instead of
+being crushed. Custom and community maps keep their author's grid.
+
 ## Form controls
 
 Both `<button>` and `<input>` get a global reset (`font: inherit`, transparent background, `appearance: none`), because the user-agent's default fill is a light grey/white that glares on this theme. Anything that should look interactive opts back in with a class.

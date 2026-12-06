@@ -1,5 +1,6 @@
 import { TILE, MAP, TOWERS } from '../config.js';
 import { fitBox } from '../layout.js';
+import { rotateDegrees, isFakeRotated } from '../orientation.js';
 import { pathPulseSprite } from '../sprites/atlas.js';
 
 const FONT = '"Rajdhani", "Inter", system-ui, sans-serif';
@@ -49,6 +50,9 @@ export class Renderer {
     }
     setTimeout(() => this.resize(), 120);
     window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 200));
+    // the shell may be rotated 90deg on a portrait phone; the stage's box then
+    // has the opposite aspect to the screen, which resize() has to undo
+    window.addEventListener('castale:orientation', () => this.resize());
     this.selected = null;
     this.ghost = null;
     this.hoverTower = null;
@@ -69,6 +73,29 @@ export class Renderer {
     }
   }
 
+  /**
+   * Screen -> model point, accounting for a rotated shell.
+   *
+   * When the stage is rotated by 90 degrees its measured box is (h x w) while
+   * the model is (w x h). Rather than rotating the context (which would move
+   * every sprite's origin), the canvas keeps drawing square in its own space
+   * and only the *input* is un-rotated here.
+   */
+  clientToModel(clientX, clientY) {
+    const r = this.canvas.getBoundingClientRect();
+    const w = Math.max(1, this.w), h = Math.max(1, this.h);
+    if (!isFakeRotated()) {
+      return {
+        x: (clientX - r.left) / (r.width || 1) * w,
+        y: (clientY - r.top) / (r.height || 1) * h
+      };
+    }
+    // r is the on-screen box of the rotated canvas: (modelH, modelW) scaled
+    const sx = (clientY - r.top) / (r.height || 1);       // 0..1 across model x
+    const sy = (r.right - clientX) / (r.width || 1);      // 0..1 across model y
+    return { x: Math.max(0, Math.min(w, sx * w)), y: Math.max(0, Math.min(h, sy * h)) };
+  }
+
   // Size the canvas from the STAGE's inner box, not from the canvas itself.
   // Measuring the canvas while its CSS size depends on that measurement is a
   // feedback loop (grow -> clamp -> measure -> grow), and any rule that assigns
@@ -85,6 +112,9 @@ export class Renderer {
 
     let availW = stageBox ? stageBox.width - padX : 0;
     let availH = stageBox ? stageBox.height - padY : 0;
+    // a 90deg-rotated stage measures (h x w): swap so the fit uses the space
+    // the canvas really gets on screen
+    if (isFakeRotated()) { const t = availW; availW = availH; availH = t; }
     // before the first layout pass (or when the stage is collapsed), fall back
     // to the viewport so the board is never drawn at zero size
     if (!(availW > 40) || !(availH > 40)) {
@@ -109,10 +139,8 @@ export class Renderer {
 
 
   toTile(clientX, clientY) {
-    const r = this.canvas.getBoundingClientRect();
-    const x = (clientX - r.left) / r.width * this.w;
-    const y = (clientY - r.top) / r.height * this.h;
-    return { tx: Math.floor(x / TILE), ty: Math.floor(y / TILE), x, y };
+    const { x, y } = this.clientToModel(clientX, clientY);
+    return { tx: Math.floor(x / TILE), ty: Math.floor(y / TILE), x, y, rot: rotateDegrees() };
   }
 
   draw(game, dt) {
