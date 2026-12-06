@@ -56,6 +56,31 @@ export function validateRun({ wave, score, kills, durationSec }) {
   return null;
 }
 
+/** The nickname every new email account starts with: the email's local part. */
+export const autoNickname = (email) =>
+  String(email || '').split('@')[0].trim().slice(0, 15);
+
+/**
+ * Give an email account a nickname row (and its starting gems) on the server.
+ * The email is the identity, so the profile's display_name has to match;
+ * otherwise `castale_submit_run`, which looks accounts up by nickname, would
+ * reject every run with "Sign in to post a score".
+ *
+ * A missing server function is not fatal: the caller falls back to a local
+ * nickname so the player still gets to play.
+ */
+export async function ensureNickname(email, displayName) {
+  const nick = autoNickname(displayName || email);
+  if (nick.length < 3) return { ok: false, error: 'Pick a nickname in the lobby' };
+  try {
+    const { data, error } = await supabase.rpc('castale_ensure_nickname', { p_nickname: nick });
+    if (error) return { ok: false, error: error.message, nickname: nick };
+    return { ok: !!data?.ok, nickname: data?.nickname || nick, created: !!data?.created };
+  } catch (e) {
+    return { ok: false, error: e.message || 'offline', nickname: nick };
+  }
+}
+
 const blank = () => ({
   signedIn: false, nickname: '', pin: '', gems: 0, skin: 'neon',
   badges: [], equipped: null, owned: [], bestWave: 0, runs: 0, online: false

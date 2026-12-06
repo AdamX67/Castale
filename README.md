@@ -114,7 +114,9 @@ The build bar is the busiest part of the HUD, so it adapts rather than shrinking
 
 ### Accounts & room privacy
 
-- **Create an account** from the chip in the lobby header (email + password + callsign). Sessions persist through Supabase auth, so the next visit is already signed in.
+- **Sign in with email and password** — that is the only way in. The chip in the lobby header opens the same sheet, and pressing **PLAY SOLO**, **CREATE ROOM** or **DAILY CHALLENGE** without a session opens it for you. Sessions persist through Supabase auth, so the next visit is already signed in.
+- **The callsign is not editable.** It is derived from the email (`adamle11046@gmail.com` → `adamle11046`), shown in the lobby as a locked, dimmed read-out with a "from your account" note, and follows the account everywhere: the HUD, rooms, chat and the leaderboard. Renaming yourself by retyping it was the old behaviour and is gone.
+- Because `castale_submit_run` looks players up **by nickname**, an email account needs a nickname row or it could sign in and still lose every run with *"Sign in to post a score"*. `castale_ensure_nickname(nickname)` creates or adopts that row for the signed-in user, records ownership in `castale_nickname_owners`, and derives an unguessable PIN hash so the row cannot be claimed through the PIN path. A taken nickname falls back to a suffixed variant instead of blocking the sign-in.
 - Profiles live in `castale_profiles`: display name, **best wave**, **Rail unlock**, and games played. They're restored on load and saved through `castale_report_progress()` at the end of every run.
 - **Room privacy** is chosen at creation:
   - **Public** — appears in the lobby list for anyone to join.

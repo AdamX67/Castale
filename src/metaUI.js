@@ -98,14 +98,10 @@ function wireAccountModal() {
     toastFn('Signed out');
   };
 
-  // the lobby chip opens this modal
-  $('accountChip').onclick = () => {
-    modal.classList.remove('hidden');
-    tab('login');
-    paintAccountChip();
-    if (meta.state.nickname) $('metaNick').value = meta.state.nickname;
-    setTimeout(() => (meta.state.nickname ? $('metaPin') : $('metaNick')).focus(), 60);
-  };
+  // This modal is no longer the way in: signing in is email + password now,
+  // so the lobby chip belongs to wireAccount() (main.js). Keeping a second
+  // handler here would silently overwrite that one — both assign .onclick,
+  // and whoever runs last wins.
 }
 
 // keep the lobby callsign in step with the account nickname
@@ -125,7 +121,7 @@ export function paintAccountChip() {
     if (name) name.textContent = s.signedIn ? chipLabel() : 'Sign in';
     if (sub) sub.textContent = s.signedIn
       ? `${s.gems} GEMS · WAVE ${s.bestWave} · ${s.online ? 'ONLINE' : 'OFFLINE'}`
-      : 'nickname + 4-digit PIN · gem shop';
+      : 'email + password';
     if (av) av.textContent = s.signedIn ? (s.nickname[0] || '?').toUpperCase() : '?';
   }
   const out = $('metaSignOut');

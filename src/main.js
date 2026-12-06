@@ -4,7 +4,7 @@ import { Renderer } from './game/render.js';
 import { Tower, Enemy } from './game/entities.js';
 import { sfx } from './audio.js';
 import { music } from './music.js';
-import { meta, SKINS } from './meta.js';
+import { meta, SKINS, autoNickname } from './meta.js';
 import { setTowerSkin } from './sprites/atlas.js';
 import { runTracker } from './anticheat.js';
 import { initMetaUI, paintRival, loadBoard as loadMetaBoard, badgeMarkup } from './metaUI.js';
@@ -65,17 +65,30 @@ const state = {
   difficulty: DIFFICULTIES[localStorage.getItem('castale.difficulty')] ? localStorage.getItem('castale.difficulty') : 'medium'
 };
 
+// The lobby shows the callsign but never edits it. Before sign-in it reads as
+// a locked placeholder; after sign-in it is the account's nickname.
+function paintNameField() {
+  const input = $('nameInput');
+  if (!input) return;
+  input.value = state.name || '';
+  input.readOnly = true;
+  input.tabIndex = -1;
+  input.placeholder = account.isSignedIn ? 'signed in' : 'sign in to play';
+  input.setAttribute('aria-readonly', 'true');
+  // the field is *always* read-only, so it always carries the locked look —
+  // tying this to "has a name" made it render as an editable box before
+  // sign-in, which is exactly the invitation this change removes
+  input.classList.add('locked');
+  const note = $('nameLockNote');
+  if (note) note.textContent = state.name ? 'from your account' : 'your email account';
+}
+
 // ================================================================== landing
 function boot() {
-  if (state.name) $('nameInput').value = state.name;
-  $('nameInput').addEventListener('input', e => {
-    state.name = e.target.value.trim().slice(0, 16);
-    localStorage.setItem('castale.name', state.name);
-  });
-  $('nameInput').addEventListener('keydown', e => {
-    if (e.key === 'Enter') document.querySelector('input[name=mode]:checked')
-      ? createRoom() : null;
-  });
+  paintNameField();
+  // the callsign is read-only: it is the signed-in account's nickname, which
+  // keeps every run, room and leaderboard row attached to the same identity
+  $('nameInput')?.addEventListener('keydown', e => { e.preventDefault(); });
 
   // ---- expansion pack: powers, draft, 1v1 drawer, daily, easter eggs ----
   X.hooks.getGame = () => state.game;
@@ -438,12 +451,13 @@ function wireAccount() {
         state.bestWave = Math.max(state.bestWave, account.profile.best_wave);
         if (state.bestWave >= 8) state.unlocks.rail = true;
       }
-      // use the account callsign as the player name
+      // use the account callsign as the player name, and lock the field:
+      // the name follows the account, not the other way round
       if (name && !state.name) {
         state.name = name;
         localStorage.setItem('castale.name', name);
-        $('nameInput').value = name;
       }
+      paintNameField();
     } else {
       $('accountTitle').textContent = state.authMode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
     }
@@ -548,15 +562,12 @@ function wireAccount() {
           setMode('signin');
           return;
         }
-        state.name = account.displayName || name;
-        localStorage.setItem('castale.name', state.name);
-        $('nameInput').value = state.name;
-        toast('Signed in as ' + state.name);
       } else {
         await account.signIn(email, pass);
-        state.name = state.name || account.displayName;
-        toast('Welcome back, ' + (account.displayName || 'warden'));
       }
+      // The email is the identity, so the nickname is derived from it once and
+      // then locked. The server row is what makes runs postable at all.
+      await lockNicknameFor(email);
       modal.classList.add('hidden');
       paint();
       refreshUnlocks();
@@ -573,6 +584,33 @@ function wireAccount() {
         $('authError').classList.remove('hidden');
       }
     }
+  };
+
+  // Give the signed-in email account a nickname it owns, derive the callsign
+  // from it, and never ask the player to type either again. The PIN path can
+  // still sign in to an existing nickname account; this is what an email
+  // account gets instead, so every run lands on one row.
+  const lockNicknameFor = async (email) => {
+    // an account that already has a display name keeps it — the instruction is
+    // "don't change the nickname" — and only a brand-new account derives one
+    const wanted = autoNickname(account.displayName || email);
+    let nick = wanted;
+    try {
+      const res = await account.ensureNickname(email, wanted);
+      if (res?.ok) nick = res.nickname || wanted;
+      else if (res?.error && !/offline|fetch|network/i.test(res.error)) {
+        // a taken nickname is the one case worth telling the player about
+        if (res.taken) toast(`Callsign ${wanted} is taken — using ${wanted}${String(Date.now()).slice(-3)}`);
+        if (res.taken) nick = (wanted.slice(0, 12) + String(Date.now()).slice(-3)).slice(0, 15);
+      }
+    } catch { /* offline: the local name still works for a solo run */ }
+    // the ACCOUNT is authoritative: a stale callsign left in localStorage from
+    // the old editable field must not outrank the signed-in identity, or the
+    // HUD would show one name while runs post under another
+    state.name = nick;
+    try { localStorage.setItem('castale.name', state.name); } catch {}
+    paintNameField();
+    toast('Signed in as ' + state.name);
   };
 
   $('authSubmit').onclick = submit;
@@ -623,9 +661,29 @@ function paintHeroStats() {
   if (towers) towers.textContent = TOWER_ORDER.length;
 }
 
+// One gate for every mode: a name has to exist. It now comes from an email
+// account, so this opens the sign-in sheet instead of pointing at a callsign
+// field the player is no longer asked to fill in.
 function needName() {
-  if (!state.name) { $('nameInput').focus(); toast('Pick a name first'); return true; }
-  return false;
+  if (state.name) return false;
+  const modal = $('accountModal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    paintAccountChipSafe();
+    setTimeout(() => $('authEmail')?.focus(), 60);
+    toast('Sign in to play');
+  } else {
+    toast('Sign in to play');
+  }
+  return true;
+}
+
+function paintAccountChipSafe() {
+  try {
+    const signed = account.isSignedIn;
+    $('acName').textContent = signed ? (account.displayName || 'Warden') : 'Sign in';
+    $('acSub').textContent = signed ? 'signed in' : 'email + password';
+  } catch { /* the chip is cosmetic */ }
 }
 
 async function refreshRooms() {

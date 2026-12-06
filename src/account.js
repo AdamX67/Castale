@@ -3,6 +3,7 @@
 // profile row (display name, best wave, Rail unlock, games played).
 // ---------------------------------------------------------------------------
 import { supabase } from './net.js';
+import { autoNickname } from './meta.js';
 
 export const account = {
   user: null,
@@ -147,6 +148,23 @@ export const account = {
       return { ok: true };
     } catch (e) {
       return { ok: false, error: e.message || 'Could not set the password' };
+    }
+  },
+
+  // Give this email account a nickname row on the server. Returns
+  // { ok, nickname, created } or { ok:false, error, taken }.
+  async ensureNickname(email, displayName) {
+    if (!this.user) return { ok: false, error: 'Sign in first' };
+    const nick = autoNickname(displayName || email || this.user.email || '');
+    if (!nick || nick.length < 3) return { ok: false, error: 'Pick a nickname in the lobby' };
+    try {
+      const { data, error } = await supabase.rpc('castale_ensure_nickname', { p_nickname: nick });
+      if (error) return { ok: false, error: error.message, nickname: nick };
+      if (!data?.ok) return { ok: false, error: data?.error || 'Nickname refused', taken: !!data?.taken, nickname: nick };
+      if (this.profile) this.profile.nickname = data.nickname || nick;
+      return { ok: true, nickname: data.nickname || nick, created: !!data.created };
+    } catch (e) {
+      return { ok: false, error: e.message || 'offline', nickname: nick };
     }
   },
 
