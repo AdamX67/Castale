@@ -241,6 +241,21 @@ No account is needed to play: **PLAY AS GUEST** keeps everything in `localStorag
 
 Admin is an **email**, not a nickname. `castale_admins` lists the allow-listed addresses (`adamle11046@gmail.com` is the owner row), and every admin RPC re-checks `auth.jwt() ->> 'email'` inside `castale_require_admin()`. So the way in is the ordinary **email + password** form: sign in with an allow-listed address and the `ADMIN` button appears. This is now the same form everyone uses — there is no second, nickname-based login to escalate from.
 
+### Moving the admin panel
+
+The panel is a big overlay and it covers the board it is managing, which is
+awkward when watching a live run. Its header is a **drag handle**: grab it and
+the sheet moves anywhere on screen (`src/dragPanel.js`). The position is
+remembered per panel in `localStorage` (`castale.panels`), a spot that no longer
+fits the viewport falls back to centred (so a position set on a desktop cannot
+strand the panel on a phone), the header always stays on screen so it can never
+be dragged out of reach, and **⤢** in the header — or a double-click on the
+header — re-centres it. Buttons inside the header keep working as buttons; their
+presses never start a drag.
+
+On a phone the sheet is also near full-bleed with a sticky header, so it is
+usable before anyone moves it.
+
 Hiding the button is only cosmetic. Someone with the URL and no allow-listed session gets `not_authorised` from the database.
 
 ### Forgot password
