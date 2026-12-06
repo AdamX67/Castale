@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 import { supabase } from './net.js';
 import { account } from './account.js';
+import { makeDraggable, sheetOf } from './dragPanel.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
@@ -234,6 +235,12 @@ export function wireAdmin() {
     setTab(state.tab || 'rooms');
   };
   $('adminClose').onclick = () => modal.classList.add('hidden');
+  // the panel is big and the board is behind it: let the admin move it out of
+  // the way. The header is the handle; the position is remembered.
+  const sheet = makeDraggable(sheetOf(modal), { key: 'admin', container: modal });
+  if (sheet && $('adminSnap')) {
+    $('adminSnap').onclick = () => sheet._draggable?.reset();
+  }
   modal.onclick = e => { if (e.target.id === 'adminModal') modal.classList.add('hidden'); };
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !modal.classList.contains('hidden')) modal.classList.add('hidden');

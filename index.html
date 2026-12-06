@@ -521,10 +521,12 @@
 <!-- ================= ADMIN ================= -->
 <div id="adminModal" class="overlay hidden">
   <div class="sheet adminSheet">
-    <header class="sheetHead">
+    <header class="sheetHead adminHead" title="Drag to move · double-click to re-centre">
+      <span class="grip" aria-hidden="true"></span>
       <h3>ADMIN</h3>
       <div class="adminHeadRight">
         <span id="adminWho" class="muted small"></span>
+        <button id="adminSnap" class="iconBtn snapBtn" title="Re-centre the panel" aria-label="Re-centre the panel">⤢</button>
         <button id="adminClose" class="iconBtn">✕</button>
       </div>
     </header>
