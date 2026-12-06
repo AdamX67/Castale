@@ -1617,3 +1617,157 @@ body.party .boardStage { filter: saturate(1.12); }
   font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em;
   color: var(--dim2); text-transform: none; margin-left: 6px;
 }
+
+/* ==========================================================================
+   PHONE LANDSCAPE
+   A 30x16 board cannot be played on a portrait phone: the stage is only as
+   tall as what is left between the HUD and the tower dock, and the tiles end
+   up too small to tap. The game shells are therefore rotated 90 degrees when
+   the viewport is a portrait phone (see src/orientation.js), so the phone is
+   held upright while the game reads sideways.
+
+   Stage sizing for the rotated case, in one place (main.js does not write
+   inline sizes any more — two owners of one property is how the board ended
+   up squeezed):
+     stage = (100dvh - 46px) wide, 100dvw tall, rotated about the bottom-right
+     corner so it lands exactly on the screen.
+   `--rot-*` are the only numbers that need to agree with main.js.
+   ========================================================================== */
+:root {
+  --rot-top: 46px;      /* the compact top bar */
+  --rot-dock: 118px;    /* controls row + one tower row */
+}
+
+/* the shell owns the screen; nothing outside it scrolls */
+html.fakeLandscape, html.fakeLandscape body {
+  overflow: hidden; height: 100%; width: 100%;
+}
+html.fakeLandscape body { position: fixed; inset: 0; }
+
+/* ---- the rotated game shell ---- */
+html.fakeLandscape .gameRoot {
+  position: absolute; top: 0; left: 0;
+  width: 100dvh; height: 100dvw;         /* swapped: it is rotated below */
+  transform-origin: 0 0;
+  transform: rotate(90deg) translateY(-100%);   /* top-left -> on screen */
+  /* an upright phone gives us ~360-430px of width, which is a short landscape
+     screen: the board takes what is left, then powers+controls, then towers */
+  grid-template-rows: var(--rot-top) minmax(0, 1fr) auto auto;
+  overflow: hidden;
+}
+html.fakeLandscape .gameRoot .hotkeys { display: none; }
+html.fakeLandscape .gameRoot .topBar { grid-template-columns: auto 1fr auto; gap: 8px; padding: 0 10px; }
+html.fakeLandscape .gameRoot .tbLabel,
+html.fakeLandscape .gameRoot .bestRow b { display: none; }
+html.fakeLandscape .gameRoot .score { font-size: 20px; }
+html.fakeLandscape .gameRoot .boardStage { padding: 2px; }
+
+/* the dock splits into a power row, a controls row and a tower row */
+html.fakeLandscape .gameRoot .dock { display: contents; }
+html.fakeLandscape .gameRoot .dockRight {
+  grid-row: 3;
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 4px 8px 0; min-width: 0;
+  background: rgba(9, 12, 24, 0.95); border-top: 1px solid var(--line2);
+}
+html.fakeLandscape .gameRoot .waveInfo {
+  flex: 1; min-width: 0; width: auto; font-size: 9px;
+  padding: 5px 8px; text-align: left;
+}
+html.fakeLandscape .gameRoot .shopBar {
+  grid-row: 4;
+  display: grid; grid-auto-flow: column; grid-auto-columns: 78px; gap: 6px;
+  padding: 4px 8px calc(4px + env(safe-area-inset-right, 0px));
+  overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+html.fakeLandscape .gameRoot .shopBar::-webkit-scrollbar { display: none; }
+html.fakeLandscape .gameRoot .towerCard {
+  min-height: 84px; padding: 5px 4px; gap: 2px; scroll-snap-align: start;
+}
+html.fakeLandscape .gameRoot .towerCard .tsprite { height: 26px; }
+html.fakeLandscape .gameRoot .towerCard .tname { font-size: 9.5px; }
+html.fakeLandscape .gameRoot .towerCard .tsub { font-size: 7.5px; }
+
+/* the commander powers get their own row above the controls: they are
+   position:absolute in the default layout, which would drop them on top of
+   the tower cards once the dock is a grid of rows */
+html.fakeLandscape .gameRoot .powerBar {
+  position: static; grid-row: 3; z-index: auto;
+  padding: 4px 10px 0; gap: 8px;
+  background: rgba(9, 12, 24, 0.95);
+}
+html.fakeLandscape .gameRoot .powerLabel,
+html.fakeLandscape .gameRoot .powerHint { display: none; }
+html.fakeLandscape .gameRoot .powerBtn { width: 40px; height: 40px; border-radius: 12px; }
+
+/* board overlays: keep them inside the shorter box */
+html.fakeLandscape .gameRoot .waveCtl { right: 10px; bottom: 8px; gap: 5px; }
+html.fakeLandscape .gameRoot .chatFab { left: 10px; bottom: 8px; width: 40px; height: 40px; font-size: 16px; }
+html.fakeLandscape .gameRoot .squadChip { top: 6px; left: 6px; }
+html.fakeLandscape .gameRoot .oppBar { top: 6px; right: 6px; padding: 5px 8px; max-width: 60vw; }
+html.fakeLandscape .gameRoot .oppName { max-width: 70px; }
+html.fakeLandscape .gameRoot .ribbon { top: 8px; font-size: 10px; padding: 4px 10px; }
+
+/* ---- other screens: the same rotation, as a scrolling page ---- */
+html.fakeLandscape #screen-lobby,
+html.fakeLandscape #screen-wait,
+html.fakeLandscape #screen-over {
+  position: absolute; top: 0; left: 0;
+  width: 100dvh; height: 100dvw;
+  transform-origin: 0 0;
+  transform: rotate(90deg) translateY(-100%);
+  overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+html.fakeLandscape .lobbyShell { max-width: 900px; padding: 22px 18px 34px; }
+
+/* ---- overlays ----
+   A fixed overlay is placed against the real viewport, which is the wrong
+   reference once the shell is turned. Rotating its own box about its centre
+   keeps it centred on screen and merely turns the sheet inside it, so the
+   user (holding the phone sideways to the game) reads it the right way up.
+   No translate is needed and nothing can land off-screen. */
+html.fakeLandscape .overlay,
+html.fakeLandscape .chatBackdrop {
+  position: fixed; inset: 0; width: auto; height: auto;
+  transform: rotate(90deg);
+}
+html.fakeLandscape .overlay { display: grid; place-items: center; }
+html.fakeLandscape .overlay.hidden { display: none !important; }
+/* the chat panel is nested in a rotated section, so it gets the shell's own
+   transform to cancel the parent: a drawer on the right, reading sideways */
+html.fakeLandscape .chatPanel {
+  position: fixed; top: 0; left: 0;
+  width: 100dvh; height: 100dvw;
+  transform-origin: 0 0; transform: rotate(90deg) translateY(-100%);
+}
+html.fakeLandscape .chatPanel .chatLog { flex: 1; }
+html.fakeLandscape .sheet { max-height: calc(100dvh - 28px); }
+
+/* ---- last resort: no room for a rotated shell ---- */
+html.needLandscape #needLandscape { display: grid; }
+#needLandscape {
+  display: none; position: fixed; inset: 0; z-index: 90;
+  place-items: center; text-align: center; padding: 24px;
+  background: radial-gradient(900px 500px at 50% 0%, rgba(142,124,255,0.18), transparent 70%), var(--void);
+}
+#needLandscape .nlIcon {
+  font-size: 46px; transform: rotate(90deg); margin-bottom: 10px;
+  filter: drop-shadow(0 0 18px rgba(126,231,255,0.6));
+}
+#needLandscape h2 {
+  margin: 0 0 6px; font-family: var(--display); font-size: 24px; letter-spacing: 0.06em;
+  color: var(--txt);
+}
+#needLandscape p { margin: 0; max-width: 320px; color: var(--dim); font-size: 14px; line-height: 1.5; }
+#needLandscape .btn { margin-top: 16px; }
+
+/* the 1v1 drawer slides in from the right; when the shell is rotated its
+   parent's rotation must be cancelled or it would slide in from the bottom */
+html.fakeLandscape .attackDrawer {
+  position: fixed; top: 0; left: 0;
+  width: 100dvh; height: 100dvw;
+  transform-origin: 0 0;
+  transform: rotate(90deg) translateY(-100%);
+}

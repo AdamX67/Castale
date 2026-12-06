@@ -8,8 +8,9 @@ import { meta, SKINS, autoNickname } from './meta.js';
 import { setTowerSkin } from './sprites/atlas.js';
 import { runTracker } from './anticheat.js';
 import { initMetaUI, paintRival, loadBoard as loadMetaBoard, badgeMarkup } from './metaUI.js';
+import { initOrientation, setLandscapeWanted } from './orientation.js';
 import { initMapEditor } from './mapEditor.js';
-import { TOWERS, TOWER_ORDER, TOWER_ALIASES, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, mapByKey, registerMap, customMap, chooseMapForScreen, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
+import { TOWERS, TOWER_ORDER, TOWER_ALIASES, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, mapByKey, registerMap, customMap, chooseMapForScreen, fitMapToStage, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
 import { account } from './account.js';
 import { wireAdmin } from './admin.js';
@@ -954,7 +955,12 @@ function applyMapChoice({ restoredMap, map, persist = true } = {}) {
   const picked = radio?.value || localStorage.getItem('castale.map') || 'auto';
   // explicit player choice wins, then a resumed run's own map, then the screen
   const want = picked !== 'auto' ? picked : (restoredMap || chooseMapForScreen().key);
-  MAP.current = mapByKey(want) || MAPS.wide;
+  // an explicit preset still has to fit the box it will be drawn in: picking
+  // "The Long Road" on an upright phone used to squash a 30x16 board into a
+  // 360px-wide strip of unreadable tiles. Custom/community maps are untouched
+  // (their author chose the grid), and a restored run keeps its own board.
+  const chosen = mapByKey(want) || MAPS.wide;
+  MAP.current = (restoredMap || chosen.custom) ? chosen : fitMapToStage(chosen);
   state.mapKey = MAP.current.key;
   if (state.renderer) state.renderer.useMap(MAP.current);
   return MAP.current;
@@ -1216,7 +1222,11 @@ function setZoom(pct) {
   state.zoom = pct;
   const zoomed = pct > 100;
   stage.classList.toggle('zoomed', zoomed);
+  // the zoom factor is the only size the stage takes from JS; the stage's own
+  // box belongs to CSS (see the landscape block in style.css) so nothing here
+  // can fight the rotated-shell rules
   stage.style.setProperty('--board-zoom', zoomed ? pct + '%' : '');
+  state.renderer?.resize();
   if (tag) { tag.textContent = pct + '%'; tag.classList.toggle('show', zoomed); }
   if (zoomed) {
     // keep the core in view when zooming in
@@ -2326,6 +2336,7 @@ function bindGameChrome() {
     b.onmouseenter = () => { sp.style.backgroundImage = `url('${hov}')`; };
     b.onmouseleave = () => { sp.style.backgroundImage = `url('${idle}')`; };
   };
+  initOrientation();
   initMetaUI({ toast });
   initMapEditor({ toast, onTest: (map) => startCustomGame(map) });
   window.__castalePlayCustomMap = (map) => startCustomGame(map);
@@ -2340,6 +2351,8 @@ function bindGameChrome() {
   $('btnPause').onclick = pause;
   $('btnPause2').onclick = pause;
   if ($('btnZoom')) $('btnZoom').onclick = () => toggleZoom();
+  // "turn it upright" on the last-resort card: accept the portrait layout
+  if ($('nlUpright')) $('nlUpright').onclick = () => { setLandscapeWanted(false); document.documentElement.classList.remove('needLandscape'); };
   const spd = $('btnSpeed');
   if (spd) {
     const idle = iconButtonSprite('speed', { hover: false })?.toDataURL();

@@ -142,11 +142,42 @@ if (typeof window !== 'undefined' && window.innerHeight > window.innerWidth * 1.
   MAP.current = MAPS.tall;   // a portrait phone starts on the portrait board
 }
 
-// pick the map that fits the screen: portrait phones get the tall board
+// Pick the map that fits the screen.
+//
+// Once the shell is rotated for a portait phone (orientation.js), the board
+// gets a genuinely landscape box, so the TALL board is the wrong choice there:
+// a 16x24 grid in a 700x300 space is 200px wide and useless. The tall board is
+// only right when the board area itself is portrait-shaped, which on a phone
+// now happens exactly when the player opted out of the rotation ("play upright
+// anyway").
+export function isPortraitScreen(w = window.innerWidth, h = window.innerHeight) {
+  return h > w * 1.15;
+}
+// aria/OS-level check used by the auto picker only
 export function chooseMapForScreen() {
-  const portrait = typeof window !== 'undefined' && window.innerHeight > window.innerWidth * 1.15;
+  const portrait = typeof window !== 'undefined' && isPortraitScreen();
   const phone = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 760;
   return phone && portrait ? MAPS.tall : MAPS.wide;
+}
+
+// A board only needs the tall layout when the space it will be drawn in is
+// taller than it is wide. A rotated shell reports the *swapped* box, so ask
+// the stage when it exists and fall back to the viewport.
+export function stageIsPortrait() {
+  if (typeof document === 'undefined') return false;
+  const stage = document.querySelector('.boardStage');
+  const box = stage && stage.getBoundingClientRect ? stage.getBoundingClientRect() : null;
+  if (box && box.width > 40 && box.height > 40) return box.height > box.width * 1.15;
+  return typeof window !== 'undefined' && isPortraitScreen();
+}
+
+// The map a fresh run should start on: keep the player's own pick, but drop
+// the tall board when the stage cannot show it (and the wide board when a
+// genuinely portrait stage cannot show that).
+export function fitMapToStage(map) {
+  const portraitStage = stageIsPortrait();
+  if (portraitStage) return map.rows >= map.cols ? map : MAPS.tall;
+  return map.cols >= map.rows ? map : MAPS.wide;
 }
 
 // backwards-compatible exports (the wide map's geometry)
