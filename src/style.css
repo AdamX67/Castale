@@ -1601,3 +1601,20 @@ p { line-height: 1.55; }
 body.vs .vsOnly { display: inline-flex; align-items: center; gap: 4px; }
 body.aiming-power #board { cursor: crosshair; }
 body.party .boardStage { filter: saturate(1.12); }
+
+/* A locked callsign: it is a read-out of the account, not an editor, so it
+   must not look like one — no caret, no focus ring, dimmer text. */
+.input.locked, .input[readonly] {
+  background: rgba(10, 16, 30, 0.55);
+  border-color: rgba(126, 132, 200, 0.14);
+  color: var(--dim);
+  cursor: default;
+  caret-color: transparent;
+}
+.input.locked:focus, .input[readonly]:focus {
+  outline: none; box-shadow: none; border-color: rgba(126, 132, 200, 0.14);
+}
+.lblNote {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em;
+  color: var(--dim2); text-transform: none; margin-left: 6px;
+}

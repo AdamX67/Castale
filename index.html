@@ -35,7 +35,7 @@
           <span class="acAvatar" id="acAvatar">?</span>
           <span class="acText">
             <b id="acName">Sign in</b>
-            <small id="acSub">save progress to Supabase</small>
+            <small id="acSub">email + password</small>
           </span>
         </button>
       </div>
@@ -79,8 +79,9 @@
           <span class="miniNote">MULTIPLAYER</span>
         </div>
 
-        <label class="lbl">Callsign</label>
-        <input id="nameInput" class="input" maxlength="16" placeholder="AdamX0228" autocomplete="off" />
+        <label class="lbl" for="nameInput">Callsign <span id="nameLockNote" class="lblNote">from your account</span></label>
+        <input id="nameInput" class="input locked" maxlength="16" placeholder="sign in to play"
+               autocomplete="off" readonly aria-readonly="true" tabindex="-1" />
 
         <label class="lbl">Difficulty</label>
         <div class="diffPick" id="diffPick">
@@ -264,7 +265,7 @@
         <button id="btnMusic" class="iconBtn musicBtn" title="Music (N)">♪</button>
         <button id="btnShops" class="chipBtn" title="Shop (B)">▦ SHOPS <kbd>B</kbd></button>
         <button id="btnAttacks" class="chipBtn vsOnly hidden" title="Send a wave (A)">⚔ SEND <kbd>A</kbd></button>
-        <button class="chipBtn" id="btnProfile" title="Your callsign">👤 <span id="hudProfileName">YOU</span></button>
+        <button class="chipBtn" id="btnProfile" title="Your callsign — set by your account">👤 <span id="hudProfileName">YOU</span></button>
         <button id="btnSave" class="chipBtn" title="Save (Ctrl+S)">▣ SAVE</button>
         <button id="btnAdmin" class="chipBtn adminChip hidden" title="Admin panel">⚙ ADMIN</button>
       </div>
