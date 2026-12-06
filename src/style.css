@@ -1735,12 +1735,23 @@ html.fakeLandscape .chatBackdrop {
 }
 html.fakeLandscape .overlay { display: grid; place-items: center; }
 html.fakeLandscape .overlay.hidden { display: none !important; }
-/* the chat panel is nested in a rotated section, so it gets the shell's own
-   transform to cancel the parent: a drawer on the right, reading sideways */
+/* The chat panel is nested in a rotated section, so it gets the shell's own
+   transform to cancel the parent: a drawer on the right, reading sideways.
+
+   Careful: `transform` is also what opens and closes this drawer. The shell
+   rotation and the slide must therefore live in *one* declaration for each
+   state — writing the rotation unconditionally here froze the panel open, and
+   ✕ appeared to do nothing (the player was stuck in chat). */
 html.fakeLandscape .chatPanel {
   position: fixed; top: 0; left: 0;
   width: 100dvh; height: 100dvw;
-  transform-origin: 0 0; transform: rotate(90deg) translateY(-100%);
+  transform-origin: 0 0;
+  /* closed: same rotation, slid off the shell's own edge — the same 105% the
+     unrotated rule uses, just composed after the rotation */
+  transform: rotate(90deg) translateY(-100%) translateX(105%);
+}
+html.fakeLandscape .chatPanel.open {
+  transform: rotate(90deg) translateY(-100%);
 }
 html.fakeLandscape .chatPanel .chatLog { flex: 1; }
 html.fakeLandscape .sheet { max-height: calc(100dvh - 28px); }
@@ -1769,6 +1780,10 @@ html.fakeLandscape .attackDrawer {
   position: fixed; top: 0; left: 0;
   width: 100dvh; height: 100dvw;
   transform-origin: 0 0;
+  /* closed: rotated into the shell but pushed off the edge */
+  transform: rotate(90deg) translateY(-100%) translateX(105%);
+}
+html.fakeLandscape .attackDrawer.open {
   transform: rotate(90deg) translateY(-100%);
 }
 

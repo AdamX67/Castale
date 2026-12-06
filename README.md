@@ -377,6 +377,12 @@ tiles too small to tap. Castale now asks for landscape in three steps
    transform, so the phone is held upright while the game reads sideways. The
    stage is sized `100dvh x 100dvw` and rotated about its own corner, so it lands
    exactly on the screen with no JS-written sizes.
+
+   Because that rotation *is* a `transform`, anything that slides in with a
+   transform (the chat drawer, the 1v1 drawer) needs its open and closed states
+   spelled out separately inside the rotated block. Writing the rotation
+   unconditionally once froze the chat panel open — the ✕ did nothing and the
+   player was stuck in chat.
 3. **A card asking for a real turn**, only when the viewport is too short to give
    the rotated shell a usable width. **PLAY UPRIGHT ANYWAY** opts out
    (`castale.landscape = off`).
