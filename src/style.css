@@ -287,21 +287,41 @@ p { line-height: 1.55; }
 
 /* ================================ GAME ================================ */
 .gameRoot {
-  height: 100vh; display: grid; grid-template-rows: 62px minmax(0, 1fr) 108px 24px;
+  /* dvh, not vh: on iOS/iPadOS 100vh is the *largest* viewport (toolbars
+     hidden), so a 100vh shell pushes the dock under the Safari chrome. The
+     plain vh line stays as the fallback for old engines. */
+  height: 100vh; height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 62px minmax(0, 1fr) auto 24px;
+  grid-template-areas: "top" "board" "dock" "keys";
   background:
     radial-gradient(1200px 500px at 50% -10%, rgba(142, 124, 255, 0.14), transparent 70%),
     var(--void);
   overflow: hidden;
 }
+.topBar { grid-area: top; }
+.boardStage { grid-area: board; }
+.dock { grid-area: dock; }
+.hotkeys { grid-area: keys; }
 @media (max-width: 820px) {
-  .gameRoot { height: auto; grid-template-rows: 56px minmax(0, 1fr) auto 24px; }
-  .hotkeys { display: none; }
+  /* a tablet in portrait must still FILL its viewport. `height:auto` here let
+     the 1fr board row collapse to the canvas's 300x150 default and left most
+     of an iPad screen empty. */
+  .gameRoot {
+    height: 100vh; height: 100dvh;
+    grid-template-rows: 56px minmax(0, 1fr) auto;
+    grid-template-areas: "top" "board" "dock";
+  }
+  /* specificity matters: the base .hotkeys rule is defined later in the file */
+  .gameRoot .hotkeys { display: none; }
 }
 
 /* --- top bar --- */
 .topBar {
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px;
-  padding: 0 16px; border-bottom: 1px solid var(--line2);
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+  border-bottom: 1px solid var(--line2);
   background: rgba(9, 12, 24, 0.92); backdrop-filter: blur(8px);
 }
 .tbLeft { display: flex; align-items: center; gap: 9px; }
@@ -450,14 +470,31 @@ p { line-height: 1.55; }
 
 /* --- dock / shop bar --- */
 .dock {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px;
-  padding: 10px 16px; border-top: 1px solid var(--line2);
+  /* every dock region has a named area. Auto-placed children used to push the
+     tower row into the fixed 24px hotkey row and let the power bar create an
+     implicit extra column, which is why phones rendered a 53px-wide board. */
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "charm   charm"
+    "power   power"
+    "shop    controls";
+  grid-template-rows: auto auto auto;
+  gap: 0 12px;
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--line2);
   background: rgba(9, 12, 24, 0.95);
 }
-.shopBar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.charmBar { grid-area: charm; }
+.powerBar { grid-area: power; }
+.shopBar { grid-area: shop; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.dockRight { grid-area: controls; }
 @media (max-width: 1100px) {
   .shopBar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .dock { grid-template-columns: minmax(0, 1fr); }
+  .dock {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "charm" "power" "shop" "controls";
+    grid-template-rows: auto auto auto auto;
+  }
   .dockRight { flex-direction: row; align-items: center; justify-content: space-between; min-width: 0; width: 100%; }
   .waveInfo { width: auto; flex: 1; text-align: left; }
 }
@@ -528,6 +565,7 @@ p { line-height: 1.55; }
   display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;
   font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; color: var(--dim2);
   border-top: 1px solid var(--line2); background: rgba(7, 10, 19, 0.98);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .hotkeys span { display: inline-flex; align-items: center; gap: 4px; }
 
@@ -537,7 +575,7 @@ p { line-height: 1.55; }
   background: rgba(4, 6, 12, 0.78); backdrop-filter: blur(3px);
 }
 .sheet {
-  width: min(720px, 94vw); max-height: 86vh; overflow: auto; padding: 18px;
+  width: min(720px, 94vw); max-height: 86vh; max-height: 86dvh; overflow: auto; padding: 18px;
   background: linear-gradient(180deg, #121833, #0a0e1c);
   border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 40px 80px -40px #000;
 }
@@ -563,7 +601,7 @@ p { line-height: 1.55; }
 .chatBackdrop { position: fixed; inset: 0; background: rgba(4, 6, 12, 0.55); opacity: 0; pointer-events: none; transition: 0.2s; z-index: 40; }
 .chatBackdrop.open { opacity: 1; pointer-events: auto; }
 .chatPanel {
-  position: fixed; top: 0; right: 0; height: 100vh; width: min(380px, 92vw); z-index: 41;
+  position: fixed; top: 0; right: 0; height: 100vh; height: 100dvh; width: min(380px, 92vw); z-index: 41;
   background: linear-gradient(180deg, #0d1224, #080b16); border-left: 1px solid var(--line);
   display: flex; flex-direction: column; transform: translateX(105%);
   transition: transform 0.24s cubic-bezier(0.3, 0.9, 0.3, 1); box-shadow: -30px 0 60px -30px #000;
@@ -636,7 +674,10 @@ p { line-height: 1.55; }
   .hotkeys { display: none; }
   .charmBar { padding: 0 8px 4px; gap: 4px; }
   .charmPip { font-size: 8px; padding: 2px 6px; }
-  .topBar { grid-template-columns: auto 1fr auto; gap: 8px; padding: 0 10px; }
+  .topBar {
+    grid-template-columns: auto 1fr auto; gap: 8px;
+    padding: 0 max(10px, env(safe-area-inset-right, 0px)) 0 max(10px, env(safe-area-inset-left, 0px));
+  }
   .tbLabel, .bestRow b { display: none; }
   .score { font-size: 21px; }
   .metric { font-size: 12px; }
@@ -653,17 +694,24 @@ p { line-height: 1.55; }
     border-radius: 4px; touch-action: manipulation;
   }
 
-  /* the dock splits: controls row first, tower strip underneath */
+  /* the dock keeps its own grid, so nothing is auto-placed into the board:
+     powers + controls share one short row, the tower strip gets the full
+     width underneath. (The old `display:contents` made the power bar and the
+     controls separate grid items in one explicit row, and CSS auto-placement
+     put them in two implicit columns — the board was 53px wide on a phone.) */
   .dock {
-    display: contents;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "charm   charm"
+      "power   controls"
+      "shop    shop";
+    gap: 4px 8px;
+    padding: 4px 8px calc(6px + env(safe-area-inset-bottom, 0px));
   }
   .dockRight {
-    grid-row: 3;
     display: flex; align-items: center; gap: 8px; width: 100%;
-    padding: 6px 8px 0;
-    background: rgba(9, 12, 24, 0.95); border-top: 1px solid var(--line2);
+    padding: 0; min-width: 0;
   }
-  .shopBar { grid-row: 4; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }
   .shopBar {
     grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 80px;
     gap: 7px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity;
@@ -698,9 +746,25 @@ p { line-height: 1.55; }
 
 /* landscape phones: keep the board big, dock stays one compact row */
 @media (max-height: 520px) and (orientation: landscape) {
-  .gameRoot { grid-template-rows: 44px minmax(0, 1fr) auto; }
-  .shopBar { grid-auto-columns: 70px; }
-  .towerCard { min-height: 82px; padding: 5px 4px; }
+  .gameRoot {
+    grid-template-rows: 44px minmax(0, 1fr) auto;
+    grid-template-areas: "top" "board" "dock";
+  }
+  .gameRoot .hotkeys { display: none; }
+  .dock {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "charm charm" "power controls" "shop shop";
+    grid-template-rows: auto auto auto; gap: 3px 8px; padding: 3px 8px;
+  }
+  /* a short landscape phone is wide, so the <=1100px rule would wrap the
+     tower dock into two rows and eat the board. Keep it one scrollable row. */
+  .shopBar {
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 70px;
+    gap: 6px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .shopBar::-webkit-scrollbar { display: none; }
+  .towerCard { min-height: 82px; padding: 5px 4px; scroll-snap-align: start; }
   .towerCard .tsprite { height: 26px; }
   .towerCard .tname { font-size: 9px; }
   .towerCard .tsub { font-size: 7px; }
@@ -779,7 +843,7 @@ p { line-height: 1.55; }
 .adminToolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .btn.small { padding: 6px 12px; font-size: 10px; }
 .btn.danger { color: var(--red); border-color: rgba(255, 107, 129, 0.45); background: rgba(255, 107, 129, 0.1); }
-.adminList { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: auto; }
+.adminList { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; max-height: 46dvh; overflow: auto; }
 .adminRow {
   display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px;
   background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line2); font-size: 12px;
@@ -858,7 +922,7 @@ p { line-height: 1.55; }
 .charmTile.owned .chState { color: var(--green); }
 
 /* owned-charms strip above the build dock */
-.charmBar { display: flex; align-items: center; gap: 6px; padding: 0 16px 6px; flex-wrap: wrap; }
+.charmBar { display: flex; align-items: center; gap: 6px; padding: 0 0 6px; flex-wrap: wrap; }
 .charmBar.hidden { display: none; }
 .charmPip {
   display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px;
@@ -1072,14 +1136,18 @@ p { line-height: 1.55; }
 @media (max-width: 760px), (max-height: 620px) {
   .zoomBtn { display: grid; }
 }
+/* tablets have the same fat-finger problem on a 16x24 board */
+@media (pointer: coarse) {
+  .zoomBtn { display: grid; }
+}
 .boardStage.zoomed {
   overflow: auto; place-items: start; justify-items: start;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
 .boardStage.zoomed #board {
-  /* zoom re-sizes the stage's scroll area, and resize() then re-fits the canvas
-     to it; forcing width here would break the ratio again */
-  width: var(--board-zoom, 150%); height: auto;
+  /* zoom is applied by Renderer.resize(), which reads --board-zoom and writes
+     both axes in px. A width/height here would fight those inline sizes (the
+     inline rule wins) and the zoom button appeared to do nothing. */
   max-width: none; max-height: none;
   border-radius: 0;
 }
@@ -1413,7 +1481,7 @@ p { line-height: 1.55; }
 /* ---- commander power bar ------------------------------------------ */
 .powerBar {
   display: flex; align-items: center; gap: 12px;
-  padding: 8px 16px 0;
+  padding: 0 0 8px;
   background: linear-gradient(180deg, rgba(9, 12, 24, 0) 0%, rgba(9, 12, 24, 0.9) 100%);
 }
 .powerLabel {
@@ -1651,8 +1719,10 @@ html.fakeLandscape .gameRoot {
   transform-origin: 0 0;
   transform: rotate(90deg) translateY(-100%);   /* top-left -> on screen */
   /* an upright phone gives us ~360-430px of width, which is a short landscape
-     screen: the board takes what is left, then powers+controls, then towers */
-  grid-template-rows: var(--rot-top) minmax(0, 1fr) auto auto;
+     screen: the board takes what is left, then the dock (powers+controls,
+     then towers). Three rows now that the dock owns its own children. */
+  grid-template-rows: var(--rot-top) minmax(0, 1fr) auto;
+  grid-template-areas: "top" "board" "dock";
   overflow: hidden;
 }
 html.fakeLandscape .gameRoot .hotkeys { display: none; }
@@ -1662,20 +1732,27 @@ html.fakeLandscape .gameRoot .bestRow b { display: none; }
 html.fakeLandscape .gameRoot .score { font-size: 20px; }
 html.fakeLandscape .gameRoot .boardStage { padding: 2px; }
 
-/* the dock splits into a power row, a controls row and a tower row */
-html.fakeLandscape .gameRoot .dock { display: contents; }
+/* The dock is one grid item that owns its children, so the power bar, the
+   controls and the tower strip cannot auto-place into columns of gameRoot. */
+html.fakeLandscape .gameRoot .dock {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "charm   charm"
+    "power   controls"
+    "shop    shop";
+  grid-template-rows: auto auto auto;
+  gap: 4px 8px;
+  padding: 4px 8px calc(4px + env(safe-area-inset-right, 0px));
+}
 html.fakeLandscape .gameRoot .dockRight {
-  grid-row: 3;
   display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 4px 8px 0; min-width: 0;
-  background: rgba(9, 12, 24, 0.95); border-top: 1px solid var(--line2);
+  padding: 0; min-width: 0;
 }
 html.fakeLandscape .gameRoot .waveInfo {
   flex: 1; min-width: 0; width: auto; font-size: 9px;
   padding: 5px 8px; text-align: left;
 }
 html.fakeLandscape .gameRoot .shopBar {
-  grid-row: 4;
   display: grid; grid-auto-flow: column; grid-auto-columns: 78px; gap: 6px;
   padding: 4px 8px calc(4px + env(safe-area-inset-right, 0px));
   overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity;
@@ -1689,13 +1766,9 @@ html.fakeLandscape .gameRoot .towerCard .tsprite { height: 26px; }
 html.fakeLandscape .gameRoot .towerCard .tname { font-size: 9.5px; }
 html.fakeLandscape .gameRoot .towerCard .tsub { font-size: 7.5px; }
 
-/* the commander powers get their own row above the controls: they are
-   position:absolute in the default layout, which would drop them on top of
-   the tower cards once the dock is a grid of rows */
+/* powers sit beside the controls, one compact row above the tower strip */
 html.fakeLandscape .gameRoot .powerBar {
-  position: static; grid-row: 3; z-index: auto;
-  padding: 4px 10px 0; gap: 8px;
-  background: rgba(9, 12, 24, 0.95);
+  padding: 0; gap: 8px; background: none; min-width: 0;
 }
 html.fakeLandscape .gameRoot .powerLabel,
 html.fakeLandscape .gameRoot .powerHint { display: none; }
@@ -1730,11 +1803,22 @@ html.fakeLandscape .lobbyShell { max-width: 900px; padding: 22px 18px 34px; }
    No translate is needed and nothing can land off-screen. */
 html.fakeLandscape .overlay,
 html.fakeLandscape .chatBackdrop {
-  position: fixed; inset: 0; width: auto; height: auto;
-  transform: rotate(90deg);
+  /* A rotated box must be swapped BEFORE it is turned, exactly like the game
+     shell. Rotating a portrait-sized overlay about its centre left only a
+     390x390 strip of a phone's 390x844 screen covered and cropped the sheet
+     to it. */
+  position: fixed; top: 0; left: 0; right: auto; bottom: auto;
+  width: 100dvh; height: 100dvw;
+  transform-origin: 0 0;
+  transform: rotate(90deg) translateY(-100%);
 }
 html.fakeLandscape .overlay { display: grid; place-items: center; }
 html.fakeLandscape .overlay.hidden { display: none !important; }
+/* the sheet is laid out in the shell's landscape space, so its limits are the
+   swapped ones: width from the screen's height, height from its width */
+html.fakeLandscape .sheet { width: min(720px, 94dvh); max-height: calc(100dvw - 28px); }
+html.fakeLandscape .adminSheet { width: min(860px, 96dvh); }
+html.fakeLandscape .adminList { max-height: 42dvw; }
 /* The chat panel is nested in a rotated section, so it gets the shell's own
    transform to cancel the parent: a drawer on the right, reading sideways.
 

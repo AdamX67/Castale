@@ -87,15 +87,15 @@ Four settings, chosen in the lobby and remembered per device. Everything is one 
 
 `MAPS` in `config.js` builds each map from `{ cols, rows, path, air }` — axis-aligned segments only (a diagonal throws instead of hanging). `MAP.current` is the board in play: the engine caches per-map path lengths, and the renderer reads its width, grid, lane and core through it, so adding a map is a config entry rather than a code change.
 
-Map choice is a three-way picker in the lobby — **Auto**, **30 × 16**, **16 × 24** — persisted in `localStorage`. Auto picks the portrait board when the viewport is portrait and no wider than 760px. An explicit pick always wins; a resumed run keeps its own map, and the map key is written into saves.
+Map choice is a three-way picker in the lobby — **Auto**, **30 × 16**, **16 × 24** — persisted in `localStorage`. Auto picks the board that fits the *stage* (`fitMapToStage`): the tall board for a genuinely portrait stage (a phone played upright, an iPad in portrait or Split View), and the wide board for a landscape stage — including the rotated phone shell, whose element box is landscape even though the phone is upright. An explicit pick still has to fit the stage; custom and community maps keep their author's grid, a resumed run keeps its own map, and the map key is written into saves.
 
 ### Board size on phones
 
 The map is 30x16 tiles, so on a portrait phone the *width* is the limit: at 412px wide it renders about 408x218. Two changes help:
 
-- The board fills its stage (2px padding, full width, `100dvh` rows), the dock is split into a controls row plus the tower strip so nothing is clipped, and portrait phones get the **16×24** board: on a Pixel 7 that's 408×612 instead of 408×218, roughly 2.8× the playable area, with tiles growing from 13.6px to 25.5px.
-- A **zoom** button joins the controls on small screens (100% → 150% → 200%, remembered in `localStorage`). Zoomed in, the board expands past the stage and pans — 150% makes tiles about 20px, which is tappable.
-- The canvas backing store now matches the rendered size (`cssWidth / 1320`, so 1x on a phone) instead of always 2x, and re-measures on `ResizeObserver` and orientation change.
+- The shell is sized with `100dvh`, not `100vh`: on iOS/iPadOS `100vh` is the *largest* viewport (Safari toolbars hidden), so a `100vh` grid pushed the dock under the chrome. Every region of the game grid now has a named area — top bar, board, dock, hotkeys — and the dock owns its own grid (charms, powers + controls, tower strip). Auto-placed children used to create implicit columns and a 24px dock row; on a phone the board was 53px wide.
+- A **zoom** button joins the controls on touch screens (100% → 150% → 200%, remembered in `localStorage`). Zoomed in, the board expands past the stage and pans. The zoom is applied by `Renderer.resize()` — the old CSS `width: var(--board-zoom)` was overridden by the renderer's inline pixels, so the button did nothing.
+- The canvas backing store follows the rendered size and device pixel ratio, and re-measures on `ResizeObserver`, `visualViewport` (Safari toolbar/keyboard), orientation and `castale:orientation`. It writes both axes, so a stale measurement can never squash one axis of the art.
 
 ### Tower dock on small screens
 
@@ -396,6 +396,14 @@ The map picker follows the stage as well (`fitMapToStage`): the tall 16x24 board
 is kept only for a genuinely portrait stage, and a wide preset picked on an
 upright phone is swapped for the wide/tall board that actually fits instead of
 being crushed. Custom and community maps keep their author's grid.
+
+**iPads are not big phones.** A tablet keeps the normal responsive layout: it is
+never rotated, even in a 507px Split View window, because it has the height for
+the tall board. `isTablet()` checks the device screen (not the split window) and
+touch capability; iPadOS identifies itself as a touch Mac. Sheets, the chat
+drawer and the admin panel use the same swapped-shell geometry as the game, so
+they cover the whole screen instead of a centre strip, and the admin drag maps
+screen deltas through the rotation so it follows the finger.
 
 ## Form controls
 

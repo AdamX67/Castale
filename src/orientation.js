@@ -33,6 +33,23 @@ const PORTRAIT_RATIO = 1.15;
 export const isPhonePortrait = (w = window.innerWidth, h = window.innerHeight) =>
   w > 0 && h > 0 && h > w * PORTRAIT_RATIO && Math.min(w, h) <= PHONE_MAX_W;
 
+/**
+ * Is this a tablet? An iPad in Split View can be 320-507px wide, which looks
+ * exactly like a phone to isPhonePortrait(), but turning an iPad app window
+ * sideways is not the fix: it has the height for the tall board already.
+ * `screen` is the device, not the (possibly split) window, and iPadOS reports
+ * itself as a touch Mac — so ask the screen size and the touch capability.
+ */
+export const isTablet = () => {
+  if (typeof window === 'undefined') return false;
+  const touch = (typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0) ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+  if (!touch) return false;
+  const s = window.screen;
+  const short = Math.min(s?.width || 0, s?.height || 0);
+  return short >= 600;
+};
+
 export const landscapeWanted = () => {
   try { return localStorage.getItem(LOCK_KEY) !== 'off'; } catch { return true; }
 };
@@ -92,7 +109,9 @@ function sync() {
   const w = Math.round(window.innerWidth || vv?.width || 0);
   const h = Math.round(window.innerHeight || vv?.height || 0);
   if (!wantsLandscapeSafe()) { setMode('native'); return; }
-
+  // a tablet keeps the normal responsive layout at every size, including a
+  // narrow Split View window: it has room for the tall board already
+  if (isTablet()) { setMode('native'); return; }
   if (!isPhonePortrait(w, h)) { setMode('native'); return; }
 
   // portrait phone. A real lock is preferred because it turns the whole tab
