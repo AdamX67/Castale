@@ -30,6 +30,18 @@ const save = all => {
 
 const INTERACTIVE = 'button, input, select, textarea, a, [contenteditable="true"]';
 
+// On a portrait phone the whole shell (and this sheet with it) is rotated
+// 90deg, so a screen delta is not an element-space delta. The rotated shell
+// maps local (x,y) -> screen (W - y, x), where W is the portrait width.
+const rotated = () => typeof document !== 'undefined' &&
+  document.documentElement.classList.contains('fakeLandscape');
+const localPoint = (clientX, clientY) => rotated()
+  ? { x: clientY, y: window.innerWidth - clientX }
+  : { x: clientX, y: clientY };
+const localViewport = () => rotated()
+  ? { w: window.innerHeight, h: window.innerWidth }
+  : { w: window.innerWidth, h: window.innerHeight };
+
 /**
  * Make a sheet draggable by its header.
  * @param {HTMLElement} sheet   the panel to move
@@ -56,13 +68,14 @@ export function makeDraggable(sheet, { key, handle, container } = {}) {
       sheet.style.transform = '';
       sheet.style.margin = '';
       sheet.style.width = '';
+      sheet.style.maxWidth = '';
       sheet.classList.remove('dragged');
       return;
     }
     sheet.classList.add('dragged');
-    // freeze the current size first, or a flex/grid parent resizes it
-    const r = sheet.getBoundingClientRect();
-    sheet.style.width = Math.round(r.width) + 'px';
+    // freeze the current size first, or a flex/grid parent resizes it. Use
+    // layout (offset) sizes: a rotated sheet's screen box has its axes swapped.
+    sheet.style.width = Math.round(sheet.offsetWidth || 0) + 'px';
     sheet.style.maxWidth = 'none';
     sheet.style.position = 'absolute';
     sheet.style.margin = '0';
@@ -78,9 +91,10 @@ export function makeDraggable(sheet, { key, handle, container } = {}) {
   const clamp = (x, y) => {
     const w = sheet.offsetWidth || 320;
     const headH = head.offsetHeight || 44;
+    const vp = localViewport();
     const minX = -(w - MIN_VISIBLE);
-    const maxX = Math.max(minX, window.innerWidth - MIN_VISIBLE);
-    const maxY = Math.max(0, window.innerHeight - headH);
+    const maxX = Math.max(minX, vp.w - MIN_VISIBLE);
+    const maxY = Math.max(0, vp.h - headH);
     return {
       x: Math.min(Math.max(minX, x), maxX),
       y: Math.min(Math.max(0, y), maxY)
@@ -111,7 +125,8 @@ export function makeDraggable(sheet, { key, handle, container } = {}) {
   const restore = () => {
     if (!remembered) return;
     const { x, y } = remembered;
-    if (x > window.innerWidth - MIN_VISIBLE || y > window.innerHeight - 40) { reset(); return; }
+    const vp = localViewport();
+    if (x > vp.w - MIN_VISIBLE || y > vp.h - 40) { reset(); return; }
     if (x < -(sheet.offsetWidth || 320)) { reset(); return; }
     place(x, y, false);
   };
@@ -121,17 +136,19 @@ export function makeDraggable(sheet, { key, handle, container } = {}) {
     // a button/link/field inside the header is a control, not a handle
     if (e.target.closest(INTERACTIVE) && e.target.closest(INTERACTIVE) !== head) return;
     if (e.button != null && e.button > 0) return;
-    const r = sheet.getBoundingClientRect();
+    const p = localPoint(e.clientX, e.clientY);
+    const start = { x: sheet.offsetLeft, y: sheet.offsetTop };
     drag = {
       id: e.pointerId ?? 'mouse',
-      // once a drag has started the panel is positioned, so work from its rect
-      dx: e.clientX - r.left,
-      dy: e.clientY - r.top,
-      ox: r.left, oy: r.top,
+      // everything is tracked in the sheet's own (possibly rotated) space;
+      // screen -> element for the rotated shell is (y, W - x)
+      dx: p.x - start.x,
+      dy: p.y - start.y,
+      sx: e.clientX, sy: e.clientY,
       moved: false
     };
     // from here the panel is absolutely positioned even if it was centred
-    pos = { x: r.left, y: r.top };
+    pos = start;
     apply();
     head.classList.add('dragging');
     sheet.classList.add('dragging');
@@ -143,9 +160,10 @@ export function makeDraggable(sheet, { key, handle, container } = {}) {
 
   const move = e => {
     if (!drag) return;
-    if (e.clientX - drag.ox - drag.dx === 0 && e.clientY - drag.oy - drag.dy === 0) return;
+    if (Math.abs(e.clientX - drag.sx) < 2 && Math.abs(e.clientY - drag.sy) < 2) return;
     drag.moved = true;
-    place(e.clientX - drag.dx, e.clientY - drag.dy);
+    const p = localPoint(e.clientX, e.clientY);
+    place(p.x - drag.dx, p.y - drag.dy);
     e.preventDefault();
   };
 
@@ -182,7 +200,17 @@ export function makeDraggable(sheet, { key, handle, container } = {}) {
 
   // keep a dragged panel inside the screen when it is resized/rotated, and
   // drop a remembered spot that no longer fits
+  let wasRotated = rotated();
   const onResize = () => {
+    // A position is in the shell's local space; rotating the shell swaps the
+    // axes, so a spot from the other orientation is meaningless.
+    const nowRotated = rotated();
+    if (nowRotated !== wasRotated) {
+      wasRotated = nowRotated;
+      pos = null;
+      apply();
+      return;
+    }
     if (pos) place(pos.x, pos.y, false);
     else restore();
   };

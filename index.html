@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
 <title>CASTALE — strategy tower defence</title>
 <meta name="description" content="Castale: a real-time multiplayer strategy tower defence game with in-game chat." />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>" />
@@ -52,6 +52,10 @@
           <button id="btnMulti" class="btn heroBtn">CREATE / JOIN ROOM</button>
         </div>
         <button id="btnSoundPanel" class="btn tiny quietChip">♪ SOUND &amp; MUSIC</button>
+        <div id="lobbyMeta" class="lobbyMeta">
+          <button id="openCosmetics" class="chipBtn">◈ SKINS &amp; BADGES</button>
+          <button id="openLeaderboard" class="chipBtn">🏆 LEADERBOARD</button>
+        </div>
         <div id="resumeCard" class="resumeCard hidden">
           <div class="resumeText">
             <b>SAVED RUN</b>
@@ -309,6 +313,25 @@
       </div>
     </main>
 
+    <!-- 1v1 send-a-wave drawer -->
+    <aside id="attackDrawer" class="attackDrawer" aria-label="Send a wave">
+      <header class="attackHead">
+        <h4>SEND A WAVE</h4>
+        <button id="attackClose" class="iconBtn">✕</button>
+      </header>
+      <p class="muted tiny">Spend gold to hit the rival's core and raise your own income every wave.</p>
+      <div id="attackList" class="attackList"></div>
+      <p id="attackIncome" class="attackIncome">INCOME <b>+0</b>/wave</p>
+      <p id="attackMsg" class="formError"></p>
+    </aside>
+
+    <!-- shop dock + hotkeys.
+         The powers and the charm strip live INSIDE the dock: as grid items of
+         gameRoot they took auto-placed rows/columns of their own, which pushed
+         the tower dock into a 24px row and created a second implicit column
+         on phones (the board ended up 53px wide). -->
+    <footer class="dock">
+      <div id="charmBar" class="charmBar hidden"></div>
     <!-- commander powers (Q/W/E) — above the dock, one radial cooldown each -->
     <div id="powerBar" class="powerBar" role="toolbar" aria-label="Commander powers">
       <span class="powerLabel">COMMANDER</span>
@@ -335,21 +358,6 @@
       <span id="powerHint" class="powerHint">Q · W · E</span>
     </div>
 
-    <!-- 1v1 send-a-wave drawer -->
-    <aside id="attackDrawer" class="attackDrawer" aria-label="Send a wave">
-      <header class="attackHead">
-        <h4>SEND A WAVE</h4>
-        <button id="attackClose" class="iconBtn">✕</button>
-      </header>
-      <p class="muted tiny">Spend gold to hit the rival's core and raise your own income every wave.</p>
-      <div id="attackList" class="attackList"></div>
-      <p id="attackIncome" class="attackIncome">INCOME <b>+0</b>/wave</p>
-      <p id="attackMsg" class="formError"></p>
-    </aside>
-
-    <!-- shop dock + hotkeys -->
-    <div id="charmBar" class="charmBar hidden"></div>
-    <footer class="dock">
       <div id="shop" class="shopBar"></div>
       <div class="dockRight">
         <div id="waveInfo" class="waveInfo">WAVE 1 READY</div>
@@ -409,11 +417,6 @@
   </aside>
 
   <!-- shop overlay (B) -->
-  <div id="lobbyMeta" class="lobbyMeta">
-    <button id="openCosmetics" class="chipBtn">◈ SKINS &amp; BADGES</button>
-    <button id="openLeaderboard" class="chipBtn">🏆 LEADERBOARD</button>
-  </div>
-
   <div id="shopOverlay" class="overlay hidden">
     <div class="sheet">
       <header class="sheetHead">

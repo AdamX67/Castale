@@ -165,6 +165,12 @@ export function chooseMapForScreen() {
 // the stage when it exists and fall back to the viewport.
 export function stageIsPortrait() {
   if (typeof document === 'undefined') return false;
+  // In the rotated shell the stage's *element* box is landscape even though
+  // the phone is upright, and the map is picked before the game screen is
+  // shown (so the stage cannot be measured yet). Asking the viewport here
+  // chose the 16x24 board, which then fitted into a landscape stage as a
+  // 53px-wide sliver.
+  if (document.documentElement.classList.contains('fakeLandscape')) return false;
   const stage = document.querySelector('.boardStage');
   const box = stage && stage.getBoundingClientRect ? stage.getBoundingClientRect() : null;
   if (box && box.width > 40 && box.height > 40) return box.height > box.width * 1.15;

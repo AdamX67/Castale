@@ -42,17 +42,34 @@ export class Renderer {
     this.w = MAP.current.width;
     this.h = MAP.current.height;
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    // One rAF-batched entry point. iOS/iPadOS fires visualViewport resize when
+    // the Safari toolbar collapses or the keyboard opens, often without a
+    // matching window resize; observing the stage catches dock/charm changes.
+    this._queueResize = () => {
+      if (this._raf) return;
+      const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame
+        : fn => setTimeout(fn, 16);
+      this._raf = raf(() => { this._raf = 0; this.resize(); });
+    };
+    window.addEventListener('resize', this._queueResize);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', this._queueResize);
+      window.visualViewport.addEventListener('scroll', this._queueResize);
+    }
     // layout can settle after the first paint (fonts, safe areas, orientation)
     if (typeof ResizeObserver !== 'undefined') {
-      this._ro = new ResizeObserver(() => this.resize());
+      this._ro = new ResizeObserver(this._queueResize);
       this._ro.observe(canvas);
+      if (canvas.parentElement) this._ro.observe(canvas.parentElement);
     }
-    setTimeout(() => this.resize(), 120);
-    window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 200));
+    setTimeout(this._queueResize, 120);
+    window.addEventListener('orientationchange', () => {
+      this._queueResize();
+      setTimeout(this._queueResize, 250);
+    });
     // the shell may be rotated 90deg on a portrait phone; the stage's box then
     // has the opposite aspect to the screen, which resize() has to undo
-    window.addEventListener('castale:orientation', () => this.resize());
+    window.addEventListener('castale:orientation', this._queueResize);
     this.selected = null;
     this.ghost = null;
     this.hoverTower = null;
@@ -122,15 +139,32 @@ export class Renderer {
       availH = (window.innerHeight || this.h) - 200;
     }
 
-    const box = fitBox(availW, availH, this.w, this.h);
+    // moving between an iPad and an external display changes the backing
+    // ratio; picking it up here keeps the art sharp without a reload
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+
+    const fit = fitBox(availW, availH, this.w, this.h);
+    // Board zoom (phone dock) is a renderer concern: the CSS width/height of
+    // the canvas belong to this method, so the old `.zoomed { width: 150% }`
+    // rule was always overridden by the inline px and the button did nothing.
+    const zoomPct = parseFloat(stage?.style?.getPropertyValue('--board-zoom')) || 100;
+    const zoomed = stage?.classList?.contains('zoomed') && zoomPct > 100;
+    const box = zoomed
+      ? { width: Math.round(fit.width * zoomPct / 100), height: Math.round(fit.height * zoomPct / 100), scale: fit.scale * zoomPct / 100 }
+      : fit;
     const ratio = Math.max(1, Math.min(this.dpr, box.scale));
 
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.canvas.width = Math.round(this.w * ratio);
     this.canvas.height = Math.round(this.h * ratio);
-    // explicit CSS pixels + a locked aspect ratio: uniform scaling, always
+    // explicit CSS pixels + a locked aspect ratio: uniform scaling, always.
+    // The clamps are cleared because this method already fitted the box to
+    // the stage: leaving max-width/max-height on let a stale measurement
+    // shrink one axis and squash every sprite.
     this.canvas.style.width = box.width + 'px';
     this.canvas.style.height = box.height + 'px';
+    this.canvas.style.maxWidth = 'none';
+    this.canvas.style.maxHeight = 'none';
     this.canvas.style.aspectRatio = this.w + ' / ' + this.h;
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     this._ratio = ratio;
