@@ -59,6 +59,14 @@ export const MAPS = {
     path: [[5, -1], [5, 4], [11, 4], [11, 9], [3, 9], [3, 15], [10, 15], [10, 20], [8, 20], [8, 23]],
     air: [[5, -1], [5, 4], [11, 4], [11, 9], [3, 9], [3, 15], [10, 15], [10, 23]]
   }),
+  // fourth preset: a second portrait board. The lane runs down the screen in
+  // short switchbacks, leaving buildable pockets on both sides of the keep.
+  cascade: makeMap({
+    key: 'cascade', label: 'The Cascade', cols: 18, rows: 26,
+    path: [[8, -1], [8, 4], [14, 4], [14, 9], [3, 9], [3, 14], [13, 14], [13, 19], [6, 19], [6, 22], [10, 22], [10, 24]],
+    // air cuts across the last switchback instead of following every step
+    air: [[8, -1], [8, 4], [14, 4], [14, 9], [3, 9], [3, 14], [13, 14], [13, 19], [10, 19], [10, 24]]
+  }),
   // third preset: a double switchback that crosses itself twice, so the same
   // tower covers two stretches of lane. Air skips the second crossing.
   serp: makeMap({
