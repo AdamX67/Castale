@@ -56,7 +56,6 @@ export function makeDraggable(sheet, { key, handle, container } = {}) {
   const box = container || sheet.parentElement || document.body;
   if (!head) return sheet;
 
-  const remembered = load()[key] || null;
   let pos = null;        // {x, y} once moved, null while centred
   let drag = null;
 
@@ -121,8 +120,15 @@ export function makeDraggable(sheet, { key, handle, container } = {}) {
     }
   };
 
-  // a stored position only applies while it still fits the current viewport
+  // a stored position only applies while it still fits the current viewport.
+  // Read it fresh: re-centring deletes the entry, and a resize must not bring
+  // back the position that was current when the panel was first wired.
   const restore = () => {
+    // The overlay is display:none while closed, so its box is 0; restoring
+    // against that would clamp a saved spot to the wrong place. The
+    // MutationObserver below calls us again when it opens.
+    if (box !== document.body && box.classList.contains('hidden')) return;
+    const remembered = load()[key] || null;
     if (!remembered) return;
     const { x, y } = remembered;
     const vp = localViewport();
@@ -160,6 +166,7 @@ export function makeDraggable(sheet, { key, handle, container } = {}) {
 
   const move = e => {
     if (!drag) return;
+    if (e.pointerId != null && drag.id !== 'mouse' && e.pointerId !== drag.id) return;
     if (Math.abs(e.clientX - drag.sx) < 2 && Math.abs(e.clientY - drag.sy) < 2) return;
     drag.moved = true;
     const p = localPoint(e.clientX, e.clientY);
@@ -167,8 +174,9 @@ export function makeDraggable(sheet, { key, handle, container } = {}) {
     e.preventDefault();
   };
 
-  const up = () => {
+  const up = e => {
     if (!drag) return;
+    if (e?.pointerId != null && drag.id !== 'mouse' && e.pointerId !== drag.id) return;
     const moved = drag.moved;
     drag = null;
     head.classList.remove('dragging');
@@ -209,6 +217,10 @@ export function makeDraggable(sheet, { key, handle, container } = {}) {
       wasRotated = nowRotated;
       pos = null;
       apply();
+      // The stored spot belongs to the other orientation's coordinate space.
+      const all = load();
+      delete all[key];
+      save(all);
       return;
     }
     if (pos) place(pos.x, pos.y, false);

@@ -9,6 +9,7 @@ import { setTowerSkin } from './sprites/atlas.js';
 import { runTracker } from './anticheat.js';
 import { initMetaUI, paintRival, loadBoard as loadMetaBoard, badgeMarkup } from './metaUI.js';
 import { initOrientation, setLandscapeWanted } from './orientation.js';
+import { initTheme } from './theme.js';
 import { initMapEditor } from './mapEditor.js';
 import { TOWERS, TOWER_ORDER, TOWER_ALIASES, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, mapByKey, registerMap, customMap, chooseMapForScreen, fitMapToStage, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
@@ -62,6 +63,8 @@ const state = {
   authMode: 'signin',
   roomIsPublic: true,
   isAdmin: false,
+  guest: false,          // throwaway solo session: no saves, progress or chat
+  _guestSnapshot: null,
   cheats: { infiniteGold: false, godMode: false },
   difficulty: DIFFICULTIES[localStorage.getItem('castale.difficulty')] ? localStorage.getItem('castale.difficulty') : 'medium'
 };
@@ -74,14 +77,74 @@ function paintNameField() {
   input.value = state.name || '';
   input.readOnly = true;
   input.tabIndex = -1;
-  input.placeholder = account.isSignedIn ? 'signed in' : 'sign in to play';
+  input.placeholder = state.guest ? 'guest mode' : (account.isSignedIn ? 'signed in' : 'sign in to play');
   input.setAttribute('aria-readonly', 'true');
   // the field is *always* read-only, so it always carries the locked look —
   // tying this to "has a name" made it render as an editable box before
   // sign-in, which is exactly the invitation this change removes
   input.classList.add('locked');
   const note = $('nameLockNote');
-  if (note) note.textContent = state.name ? 'from your account' : 'your email account';
+  if (note) note.textContent = state.guest
+    ? 'guest — nothing is saved'
+    : (state.name ? 'from your account' : 'your email account');
+}
+
+// Guest mode is deliberately a separate, memory-only session. It never uses
+// the signed-out player's cached profile, cosmetics, best wave or save file.
+function setGuestMode(on) {
+  const next = !!on;
+  if (next === state.guest) return;
+  if (next) {
+    state._guestSnapshot = {
+      name: state.name,
+      best: state.best,
+      bestWave: state.bestWave,
+      lastReportedWave,
+      unlocks: { ...state.unlocks }
+    };
+    state.guest = true;
+    meta.enterGuest();
+    if (state.chatOpen) toggleChat(false);
+    state.name = 'GUEST';
+    state.best = 0;
+    state.bestWave = 0;
+    state.score = 0;
+    state.unlocks = { rail: false };
+    lastReportedWave = 0;
+  } else {
+    state.guest = false;
+    meta.leaveGuest();
+    const snap = state._guestSnapshot;
+    state._guestSnapshot = null;
+    if (snap) {
+      state.name = snap.name;
+      state.best = snap.best;
+      state.bestWave = snap.bestWave;
+      lastReportedWave = snap.lastReportedWave || 0;
+      state.unlocks = snap.unlocks;
+    }
+  }
+  document.body.classList.toggle('guest', state.guest);
+  paintGuestUI();
+  paintNameField();
+  paintHeroStats();
+  paintDifficultyUI();
+  paintResume();
+}
+
+function paintGuestUI() {
+  const on = state.guest;
+  const btn = $('btnGuest');
+  if (btn) {
+    btn.textContent = on ? '👤 EXIT GUEST MODE' : '👤 PLAY AS GUEST';
+    btn.setAttribute('aria-pressed', String(on));
+    btn.title = on ? 'Leave guest mode' : 'Solo only — no save, no chat';
+  }
+  const hint = $('guestHint');
+  if (hint) hint.textContent = on
+    ? 'Guest mode active: this run is discarded when you leave, and chat is off.'
+    : 'Guest mode: solo only · no saved progress · no chat.';
+  if (on) $('resumeCard')?.classList.add('hidden');
 }
 
 // ================================================================== landing
@@ -122,6 +185,7 @@ function boot() {
   }
   // the admin gate resolves asynchronously once the session loads
   document.addEventListener('visibilitychange', () => {
+    if (state.guest) return;
     if (!document.hidden && state._cloudPending) {
       state._cloudPending = false;
       const data = readSave();
@@ -139,6 +203,12 @@ function boot() {
 
   // hero: the solo button is the primary path, the second one reveals setup
   $('btnSolo').onclick = () => startSolo();
+  $('btnGuest').onclick = () => {
+    if (state.guest) { setGuestMode(false); toast('Guest mode off'); return; }
+    if (account.isSignedIn) { toast('Sign out before starting a guest run'); return; }
+    setGuestMode(true);
+    startGuest();
+  };
   $('btnMulti').onclick = () => {
     const panel = $('setupPanel');
     panel?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -171,6 +241,7 @@ function boot() {
 }
 
 async function refreshUnlocks() {
+  if (state.guest) { renderShop(); return; }
   const name = state.name || localStorage.getItem('castale.name') || '';
   // local fallback first so single-player works offline
   if (state.bestWave >= 8) state.unlocks.rail = true;
@@ -189,10 +260,19 @@ let lastReportedWave = 0;
 async function reportWave(wave) {
   if (wave <= lastReportedWave) return;
   lastReportedWave = wave;
-  if (wave > state.bestWave) {
-    state.bestWave = wave;
-    localStorage.setItem('castale.bestWave', String(wave));
+  if (wave > state.bestWave) state.bestWave = wave;
+  // A guest can unlock things for the current run, but nothing is written to
+  // localStorage or reported to the server.
+  if (state.guest) {
+    if (state.bestWave >= 8 && !state.unlocks.rail) {
+      state.unlocks.rail = true;
+      toast('RAIL unlocked for this guest run');
+      showRibbon('RAIL TOWER UNLOCKED');
+      renderShop();
+    }
+    return;
   }
+  if (wave > 0) localStorage.setItem('castale.bestWave', String(state.bestWave));
   if (state.bestWave >= 8 && !state.unlocks.rail) {
     state.unlocks.rail = true;
     toast('RAIL unlocked');
@@ -260,11 +340,12 @@ function readDifficulty() {
 }
 
 function bestFor(diff) {
+  if (state.guest) return 0;
   return Math.max(0, Math.floor(storedNum('castale.best.' + diff)));
 }
 
 function recordBest(diff, wave) {
-  if (!wave || wave <= bestFor(diff)) return false;
+  if (state.guest || !wave || wave <= bestFor(diff)) return false;
   localStorage.setItem('castale.best.' + diff, String(wave));
   return true;
 }
@@ -291,6 +372,7 @@ function paintDifficultyUI() {
 const SAVE_KEY = 'castale.save.v1';
 
 function writeSave(g = state.game, { cloud = 'debounce' } = {}) {
+  if (state.guest) return null;
   if (!g || g.gameOver) return null;
   const data = g.serialize();
   data.savedAt = Date.now();
@@ -307,7 +389,7 @@ let _cloudTimer = null;
 let _cloudBusy = false;
 
 function pushCloudSave(data, mode = 'debounce') {
-  if (!account?.isSignedIn) return;
+  if (state.guest || !account?.isSignedIn) return;
   const send = async () => {
     if (_cloudBusy) return;
     _cloudBusy = true;
@@ -330,7 +412,7 @@ function pushCloudSave(data, mode = 'debounce') {
 }
 
 async function pullCloudSave() {
-  if (!account?.isSignedIn) return;
+  if (state.guest || !account?.isSignedIn) return;
   try {
     const { data, error } = await supabase.rpc('castale_load_game');
     if (error || !data) return;
@@ -344,6 +426,7 @@ async function pullCloudSave() {
 }
 
 function readSave() {
+  if (state.guest) return null;
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
@@ -353,6 +436,8 @@ function readSave() {
 }
 
 function clearSave({ cloud = true } = {}) {
+  // Never delete a real player's save while a guest happens to be on screen.
+  if (state.guest) { paintResume(); return; }
   try { localStorage.removeItem(SAVE_KEY); } catch {}
   if (cloud && account?.isSignedIn) {
     try { supabase.rpc('castale_clear_game').then(() => {}, () => {}); } catch {}
@@ -363,7 +448,7 @@ function clearSave({ cloud = true } = {}) {
 // autosave on wave changes, builds and a slow heartbeat
 function autosave() {
   const g = state.game;
-  if (!g || g.gameOver) return;
+  if (state.guest || !g || g.gameOver) return;
   const stamp = `${g.wave}:${g.towers.length}:${g.waveState}`;
   if (stamp !== state._saveStamp) {
     state._saveStamp = stamp;
@@ -380,7 +465,7 @@ function paintResume() {
   const card = $('resumeCard');
   if (!card) return;
   const data = readSave();
-  if (!data || state.game) { card.classList.add('hidden'); return; }
+  if (state.guest || !data || state.game) { card.classList.add('hidden'); return; }
   const agoMin = Math.max(0, Math.round((Date.now() - (data.savedAt || Date.now())) / 60000));
   const where = account?.isSignedIn
     ? (state.cloudState === 'offline' ? '☁ offline' : '☁ cloud')
@@ -393,6 +478,7 @@ function paintResume() {
 }
 
 function resumeRun() {
+  if (state.guest) return toast('Guest runs cannot be resumed');
   const data = readSave();
   if (!data) return toast('No saved run found');
   state.mode = data.mode || 'coop';
@@ -403,7 +489,7 @@ function resumeRun() {
 
 // push the best of this session to the signed-in account
 async function syncProgress() {
-  if (!account?.isSignedIn || !state.game) return;
+  if (state.guest || !account?.isSignedIn || !state.game) return;
   const g = state.game;
   const reached = g.won ? WAVES.length : Math.max(1, g.wave);
   if (reached <= (state._lastSyncedWave || 0)) return;
@@ -431,8 +517,9 @@ function wireAccount() {
     $('acName').textContent = signed ? name : 'Sign in';
     $('acSub').textContent = signed
       ? `WAVE ${account.profile?.best_wave ?? 0} · ${account.profile?.games_played ?? 0} GAMES`
-      : 'save progress to Supabase';
-    $('acAvatar').textContent = signed ? (name[0] || '?').toUpperCase() : '?';
+      : (state.guest ? 'no saved progress · no chat' : 'save progress to Supabase');
+    if (state.guest && !signed) $('acName').textContent = 'Guest';
+    $('acAvatar').textContent = state.guest && !signed ? 'G' : (signed ? (name[0] || '?').toUpperCase() : '?');
 
     $('authForm').classList.toggle('hidden', signed);
     $('authProfile').classList.toggle('hidden', !signed);
@@ -462,12 +549,15 @@ function wireAccount() {
     } else {
       $('accountTitle').textContent = state.authMode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
     }
+    $('btnGuest')?.classList.toggle('hidden', signed);
   };
 
   // Every time the email session changes, the cosmetic view follows it: gems,
   // skins and badges live on the nickname row the account owns. Without this
   // the shop would keep showing whatever was cached from a previous player.
   account.onChange = user => {
+    // Signing in ends the throwaway session before any account data loads.
+    if (user && state.guest) setGuestMode(false);
     paint();
     if (!user) {
       meta.signOut();
@@ -696,9 +786,28 @@ function needName() {
   return true;
 }
 
+// Guest mode is solo-only: rooms and the daily challenge need an email account
+// so their results can be attached to a real identity.
+function needAccount(message = 'Sign in to play multiplayer') {
+  if (!state.guest) return needName();
+  const modal = $('accountModal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    paintAccountChipSafe();
+    setTimeout(() => $('authEmail')?.focus(), 60);
+  }
+  toast(message);
+  return true;
+}
+
 function paintAccountChipSafe() {
   try {
     const signed = account.isSignedIn;
+    if (state.guest && !signed) {
+      $('acName').textContent = 'Guest';
+      $('acSub').textContent = 'no saved progress · no chat';
+      return;
+    }
     $('acName').textContent = signed ? (account.displayName || 'Warden') : 'Sign in';
     $('acSub').textContent = signed ? 'signed in' : 'email + password';
   } catch { /* the chip is cosmetic */ }
@@ -738,8 +847,19 @@ function startSolo() {
   beginGame();
 }
 
+function startGuest() {
+  state.mode = 'solo';
+  state.roomCode = null;
+  state.isHost = true;
+  state.owner = state.name;
+  state.players = [{ name: state.name }];
+  state.daily = null;
+  beginGame();
+  toast('Guest run started — progress and chat are off');
+}
+
 async function createRoom() {
-  if (needName()) return;
+  if (needAccount('Sign in to create a room')) return;
   const mode = document.querySelector('input[name=mode]:checked').value;
   const isPublic = (document.querySelector('input[name=privacy]:checked')?.value || 'public') === 'public';
 
@@ -778,7 +898,7 @@ async function createRoom() {
 }
 
 async function joinRoom() {
-  if (needName()) return;
+  if (needAccount('Sign in to join a room')) return;
   const code = $('joinCode').value.trim().toUpperCase();
   if (code.length < 4) return toast('Enter a room code');
   try {
@@ -920,7 +1040,7 @@ function wireNet() {
 // A daily run is a normal solo run with rules attached. The seed lives on the
 // run, so the same date always offers the same waves and the same draft cards.
 function startDaily(rules) {
-  if (needName()) return;
+  if (needAccount('Sign in to play the daily challenge')) return;
   state.mode = 'solo';
   state.roomCode = null;
   state.isHost = true;
@@ -1370,7 +1490,7 @@ function renderHud(force, dt = 0) {
   if (chipName) chipName.textContent = (state.name || 'YOU').toUpperCase();
   if (state.score > state.best) {
     state.best = state.score;
-    localStorage.setItem('castale.best', String(state.best));
+    if (!state.guest) localStorage.setItem('castale.best', String(state.best));
   }
   $('hudBest').textContent = state.best.toLocaleString();
 
@@ -1886,6 +2006,7 @@ function wireChat() {
   paintCounter();
 
   const send = async () => {
+    if (state.guest) { toast('Chat is disabled in guest mode'); return; }
     const v = input.value.trim();
     if (!v) return;
     input.value = '';
@@ -1965,6 +2086,7 @@ function wireChat() {
     const screen = document.body.dataset.screen;
     const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
     if (e.key === 'Enter' && !state.chatOpen && !typing && screen !== 'screen-lobby') {
+      if (state.guest) return;
       toggleChat(true);
       e.preventDefault();
     }
@@ -1976,6 +2098,10 @@ function wireChat() {
 }
 
 function toggleChat(open) {
+  if (state.guest && open) {
+    toast('Chat is disabled in guest mode');
+    return;
+  }
   state.chatOpen = open;
   $('chatPanel').classList.toggle('open', open);
   $('chatBackdrop').classList.toggle('open', open);
@@ -1994,7 +2120,8 @@ function toggleChat(open) {
 // ================================================================ game over
 function showGameOver(g) {
   const won = g.won;
-  clearSave();
+  if (!state.guest) clearSave();
+  $('goGems').textContent = state.guest ? 'GUEST RUN · PROGRESS NOT SAVED' : '';
   $('goTitle').textContent = won ? 'Victory' : 'Defeat';
   $('goTitle').className = won ? 'win' : 'lose';
   $('goSub').textContent = g.gameOverReason || (won ? 'You held the keep.' : 'The keep has fallen.');
@@ -2015,11 +2142,13 @@ function showGameOver(g) {
     }
   }
   if (recordBest(diffKey, reachedWave)) toast(`New best on ${DIFFICULTIES[diffKey].name}: wave ${reachedWave}`);
-  // unranked history line (no gems). The verified run is posted below.
-  net.reportScore(`${state.mode}:${diffKey}`, reachedWave, g.goldEarned, won ? 'victory' : 'defeat', {
-    difficulty: diffKey, score: state.score, kills: g.kills
-  });
-  if (account.isSignedIn) {
+  // Guest runs stay off every scoreboard and out of account history.
+  if (!state.guest) {
+    net.reportScore(`${state.mode}:${diffKey}`, reachedWave, g.goldEarned, won ? 'victory' : 'defeat', {
+      difficulty: diffKey, score: state.score, kills: g.kills
+    });
+  }
+  if (!state.guest && account.isSignedIn) {
     account.reportProgress(reachedWave, g.goldEarned, won ? 'victory' : 'defeat')
       .then(r => {
         if (r && !r.error) {
@@ -2033,7 +2162,8 @@ function showGameOver(g) {
   $('screen-over').classList.remove('hidden');
   $('screen-over').classList.add('active');
   // refresh the board after the run is posted, so the player's own row is there
-  submitTrackedRun(g, diffKey, reachedWave).finally(() => loadBoard(diffKey));
+  if (state.guest) loadBoard(diffKey);
+  else submitTrackedRun(g, diffKey, reachedWave).finally(() => loadBoard(diffKey));
 }
 
 // The 1v1 reward is a server decision: the client only says "I won", and
@@ -2375,6 +2505,7 @@ function bindGameChrome() {
   $('shopOverlay').onclick = e => { if (e.target.id === 'shopOverlay') toggleShops(false); };
   $('btnProfile').onclick = () => toast(state.name ? 'Callsign: ' + state.name : 'Set a callsign in the lobby');
   $('btnSave').onclick = () => {
+    if (state.guest) return toast('Guest progress is not saved');
     if (!state.game) return toast('Start a run first');
     if (state.game.gameOver) return toast('That run is over');
     const data = writeSave(state.game, { cloud: 'now' });
@@ -2476,7 +2607,7 @@ function sendAttack(kind) {
 async function teardownToLobby() {
   paintDifficultyUI();
   paintHeroStats();
-  if (state.game && !state.game.gameOver) writeSave(state.game, { cloud: 'now' });
+  if (!state.guest && state.game && !state.game.gameOver) writeSave(state.game, { cloud: 'now' });
   cancelAnimationFrame(state.raf);
   state.game = null;
   paintResume();   // after the game is gone, or the card hides itself
@@ -2517,6 +2648,7 @@ function renderPlayers() {
 
 // =================================================================== start
 function init() {
+  initTheme();
   window.addEventListener('error', ev => {
     console.error(ev.error || ev.message);
     toast('Error: ' + String(ev.message || 'script failure').slice(0, 90));

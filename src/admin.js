@@ -206,6 +206,7 @@ function setTab(tab) {
 // ------------------------------------------------------------------------ init
 export function wireAdmin() {
   const btn = $('btnAdmin');
+  const side = $('adminSide');
   const modal = $('adminModal');
   if (!btn || !modal) return;
 
@@ -216,8 +217,9 @@ export function wireAdmin() {
     // lets the game show the admin cheat bar; the RPCs stay server-gated
     window.castaleIsAdmin = ok;
     document.dispatchEvent(new CustomEvent('castale:admin', { detail: ok }));
-    // the button is only a hint — every RPC re-checks server-side
+    // the buttons are only hints — every RPC re-checks server-side
     btn.classList.toggle('hidden', !ok);
+    side?.classList.toggle('hidden', !ok);
     return ok;
   };
 
@@ -225,7 +227,7 @@ export function wireAdmin() {
   const prevChange = account.onChange;
   account.onChange = user => { prevChange(user); gate(); };
 
-  btn.onclick = async () => {
+  const open = async () => {
     modal.classList.remove('hidden');
     $('adminDenied').classList.add('hidden');
     $('adminBody').classList.add('hidden');
@@ -234,6 +236,8 @@ export function wireAdmin() {
     $('adminBody').classList.remove('hidden');
     setTab(state.tab || 'rooms');
   };
+  btn.onclick = open;
+  if (side) side.onclick = open;
   $('adminClose').onclick = () => modal.classList.add('hidden');
   // the panel is big and the board is behind it: let the admin move it out of
   // the way. The header is the handle; the position is remembered.
