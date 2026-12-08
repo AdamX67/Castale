@@ -2,6 +2,7 @@
    CASTALE — neon-tech strategy tower defence
    ========================================================================== */
 :root {
+  color-scheme: dark;
   --void: #070a13;
   --panel: #0b0f1d;
   --panel2: #111629;
@@ -21,6 +22,28 @@
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   /* Kalam is a hand-written brush face: display headings only, never body copy */
   --display: 'Kalam', 'Rajdhani', 'Inter', system-ui, sans-serif;
+}
+
+/* Light mode is a real second palette, not an inverted filter: the neon game
+   board keeps its colours, while the lobby, HUD and sheets become paper-light.
+   Darker accent variants keep text readable on the pale surfaces. */
+html[data-theme="light"] {
+  color-scheme: light;
+  --void: #eef2fb;
+  --panel: #f8faff;
+  --panel2: #e8eef8;
+  --line: rgba(55, 68, 110, 0.26);
+  --line2: rgba(55, 68, 110, 0.15);
+  --txt: #182038;
+  --dim: #4b5673;
+  --dim2: #59647c;
+  --violet: #6246c8;
+  --cyan: #006c82;
+  --amber: #8a5a00;
+  --orange: #a64f00;
+  --pink: #a83278;
+  --green: #16703a;
+  --red: #c52f49;
 }
 
 * { box-sizing: border-box; }
@@ -1915,4 +1938,143 @@ html.fakeLandscape .attackDrawer.open {
   .adminList { max-height: 42dvh; }
   /* horizontal drag is the whole point: do not let the page pan instead */
   .adminHead { touch-action: none; }
+}
+
+/* ============================ light theme ============================
+   Dark mode stays the game's native look. These overrides switch the chrome
+   to a paper-light palette while leaving the neon canvas and sprite art alone.
+   The selectors mirror the hard-coded dark surfaces above; keeping them here
+   means the default theme does not need a second set of variables.
+   ===================================================================== */
+html[data-theme="light"] body { background: var(--void); }
+html[data-theme="light"] input:-webkit-autofill,
+html[data-theme="light"] input:-webkit-autofill:hover,
+html[data-theme="light"] input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--txt);
+  -webkit-box-shadow: 0 0 0 1000px #f8faff inset;
+}
+html[data-theme="light"] h1 {
+  background: linear-gradient(96deg, var(--amber), var(--violet));
+  -webkit-background-clip: text; background-clip: text;
+}
+html[data-theme="light"] .bgVignette {
+  background:
+    radial-gradient(120% 80% at 50% 0%, transparent 30%, rgba(238, 242, 251, 0.35) 100%),
+    linear-gradient(to bottom, transparent 45%, var(--void) 88%);
+}
+
+/* large surfaces */
+html[data-theme="light"] :is(.topBar, .dock, .hotkeys) {
+  background: rgba(248, 250, 255, 0.96);
+}
+html[data-theme="light"] :is(.panel, .heroBody) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(233, 239, 250, 0.9));
+  border-color: var(--line2);
+}
+html[data-theme="light"] .towerCard {
+  background: linear-gradient(180deg, #f9faff, #e9eef8);
+}
+html[data-theme="light"] .towerCard.active {
+  background: linear-gradient(180deg, #ffffff, #e3eaf7);
+}
+html[data-theme="light"] :is(.sheet, .chatPanel, .draftSheet, .attackDrawer) {
+  background: linear-gradient(180deg, #f9faff, #edf2fb);
+}
+html[data-theme="light"] :is(
+  .toast, .inspectCard, .squadChip, .chatFab, .cheatBar, .zoomTag,
+  .ribbon, .oppBar, .rivalPill, .powerBtn
+) {
+  background: #f4f7fd;
+}
+html[data-theme="light"] .dailyBtn {
+  background: linear-gradient(100deg, rgba(255, 207, 122, 0.25), #f4f7fd 60%);
+}
+html[data-theme="light"] .powerBar {
+  background: linear-gradient(180deg, rgba(238, 242, 251, 0), rgba(238, 242, 251, 0.9));
+}
+html[data-theme="light"] .powerBtn .pwRing {
+  background: conic-gradient(from 0deg, rgba(70, 80, 120, 0.35) var(--cd, 0deg), transparent var(--cd, 0deg));
+}
+
+/* rows, cards, fields and controls */
+html[data-theme="light"] :is(
+  .skinCard, .badgeCard, .pod, .boardRow, .communityRow, .charmTile,
+  .shopTile, .attackCard, .pRow, .adminRow, .privacyCard, .modeCard,
+  .diffCard, .authTab
+) {
+  background: rgba(255, 255, 255, 0.72);
+}
+html[data-theme="light"] .boardRow.me { background: rgba(30, 90, 120, 0.14); }
+html[data-theme="light"] .attackCard:hover:not(:disabled) { background: #ffffff; }
+html[data-theme="light"] :is(
+  .input, .field input, .field select, .field.inline input,
+  .field.inline select, .goldRow input
+) {
+  background: #ffffff;
+  color: var(--txt);
+}
+html[data-theme="light"] .field input:focus,
+html[data-theme="light"] .field select:focus {
+  background: #ffffff;
+}
+html[data-theme="light"] .chipBtn {
+  color: var(--txt);
+  background: rgba(255, 255, 255, 0.72);
+  border-color: var(--line);
+}
+html[data-theme="light"] .chipBtn:hover { background: rgba(142, 124, 255, 0.12); }
+html[data-theme="light"] kbd { background: rgba(30, 40, 70, 0.06); }
+html[data-theme="light"] .adminSheet .sheetHead { background: #e8eef8; }
+
+/* hard-coded pale text that was designed for the dark panels */
+html[data-theme="light"] :is(
+  .skinMeta small, .podWave, .boardRow .rank, .boardRow .bDiff,
+  .rivalPill .rvLabel, .field.inline span, .cmMeta, .rememberRow
+) {
+  color: var(--dim);
+}
+html[data-theme="light"] :is(.podRank, .podName, .cmName) { color: var(--txt); }
+html[data-theme="light"] :is(.boardRow, .rivalPill, .field.inline input, .field.inline select) {
+  color: var(--txt);
+}
+html[data-theme="light"] :is(
+  .buff.mergeHint, .btn.merge, .gemPill, .gemBalance, .podScore,
+  .boardRow .bScore, .goldRow input, .ocTag
+) {
+  color: var(--amber);
+}
+html[data-theme="light"] :is(.boardRow .bWave, .rivalPill .rvWave) { color: var(--cyan); }
+html[data-theme="light"] .vTick { color: var(--green); }
+html[data-theme="light"] :is(.editorError, .raidBar .raidBtn) { color: var(--red); }
+html[data-theme="light"] .pillTag.locked { color: var(--dim2); }
+
+/* Accent fills need light ink in dark mode and white ink on the darker
+   light-theme accents; pale badge/glyph colours are darkened for contrast. */
+html[data-theme="light"] :is(.badge, .dailyTag) { color: #fff; }
+html[data-theme="light"] :is(.skinMeta b, .pillTag, .formError) { color: var(--txt); }
+html[data-theme="light"] :is(.pillTag.on, .pillTag.price) { color: var(--amber); }
+html[data-theme="light"] .formError { color: var(--red); }
+html[data-theme="light"] :is(.comboChip, .powerBtn[data-power="scrap"] .pwGlyph) { color: var(--cyan); }
+html[data-theme="light"] .powerBtn[data-power="scrap"] .pwGlyph { color: var(--amber); }
+html[data-theme="light"] .powerBtn .pwCd { color: var(--txt); }
+html[data-theme="light"] .lifeBar { background: rgba(30, 40, 70, 0.16); }
+html[data-theme="light"] .input.locked,
+html[data-theme="light"] .input[readonly] {
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--dim);
+}
+html[data-theme="light"] .draftCard {
+  background:
+    linear-gradient(160deg, rgba(142, 124, 255, 0.12), rgba(255, 255, 255, 0.94) 55%),
+    repeating-linear-gradient(115deg, rgba(30, 40, 70, 0.035) 0 2px, transparent 2px 7px);
+}
+html[data-theme="light"] .shopTile .tileSub { color: var(--dim); }
+html[data-theme="light"] :is(.badgeGlyph, .badgeMark, #hudDiff, .inspHead .glyph) {
+  filter: brightness(0.55) saturate(1.2);
+}
+
+/* The game HUD is already dense on tablets and phones; the lobby toggle is
+   always available, so keep the extra top-bar icon for wider screens only. */
+@media (max-width: 800px) {
+  #btnThemeGame { display: none; }
 }

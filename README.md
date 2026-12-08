@@ -91,6 +91,15 @@ Four settings, chosen in the lobby and remembered per device. Everything is one 
 
 Map choice is a five-way picker in the lobby — **Auto**, **30 × 16**, **16 × 24**, **18 × 26**, **26 × 18** — persisted in `localStorage`. Auto picks the board that fits the *stage* (`fitMapToStage`): the tall board for a genuinely portrait stage (a phone played upright, an iPad in portrait or Split View), and the wide board for a landscape stage — including the rotated phone shell, whose element box is landscape even though the phone is upright. An explicit pick still has to fit the stage; custom and community maps keep their author's grid, a resumed run keeps its own map, and the map key is written into saves.
 
+### Light mode
+
+The lobby, HUD, chat and sheets have a light palette as well as the native
+neon-dark one. The **LIGHT MODE** button sits in the lobby's meta row, and the
+in-game top bar has a ☀/🌙 toggle too. The choice is stored as
+`localStorage['castale.theme']` and applied to `<html data-theme>` before the
+first paint, so a reload does not flash the wrong theme. The game board and its
+sprite art keep their dark neon look in both modes.
+
 ### Board size on phones
 
 The map is 30x16 tiles, so on a portrait phone the *width* is the limit: at 412px wide it renders about 408x218. Two changes help:

@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
 <title>CASTALE — strategy tower defence</title>
 <meta name="description" content="Castale: a real-time multiplayer strategy tower defence game with in-game chat." />
+<meta name="theme-color" content="#070a13" />
+<script>
+  // apply the saved theme before the first paint, so a light-mode reload does
+  // not flash the dark UI while the module bundle loads
+  try {
+    if (localStorage.getItem('castale.theme') === 'light') {
+      document.documentElement.dataset.theme = 'light';
+      document.querySelector('meta[name="theme-color"]').content = '#eef2fb';
+    }
+  } catch {}
+</script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -55,6 +66,7 @@
         <div id="lobbyMeta" class="lobbyMeta">
           <button id="openCosmetics" class="chipBtn">◈ SKINS &amp; BADGES</button>
           <button id="openLeaderboard" class="chipBtn">🏆 LEADERBOARD</button>
+          <button class="chipBtn" data-theme-toggle>☀ LIGHT MODE</button>
         </div>
         <div id="resumeCard" class="resumeCard hidden">
           <div class="resumeText">
@@ -279,6 +291,7 @@
         <button class="chipBtn" id="btnProfile" title="Your callsign — set by your account">👤 <span id="hudProfileName">YOU</span></button>
         <button id="btnSave" class="chipBtn" title="Save (Ctrl+S)">▣ SAVE</button>
         <button id="btnAdmin" class="chipBtn adminChip hidden" title="Admin panel">⚙ ADMIN</button>
+        <button id="btnThemeGame" class="iconBtn" data-theme-toggle="icon" title="Light mode">☀️</button>
       </div>
     </header>
 

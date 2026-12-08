@@ -9,6 +9,7 @@ import { setTowerSkin } from './sprites/atlas.js';
 import { runTracker } from './anticheat.js';
 import { initMetaUI, paintRival, loadBoard as loadMetaBoard, badgeMarkup } from './metaUI.js';
 import { initOrientation, setLandscapeWanted } from './orientation.js';
+import { initTheme } from './theme.js';
 import { initMapEditor } from './mapEditor.js';
 import { TOWERS, TOWER_ORDER, TOWER_ALIASES, WAVES, MODES, TILE, START_LIVES, CHARMS, CHARM_ORDER, charmPrice, MAP, MAPS, mapByKey, registerMap, customMap, chooseMapForScreen, fitMapToStage, DIFFICULTIES, DIFFICULTY_ORDER, isBuildable } from './config.js';
 import { net, supabase } from './net.js';
@@ -2517,6 +2518,7 @@ function renderPlayers() {
 
 // =================================================================== start
 function init() {
+  initTheme();
   window.addEventListener('error', ev => {
     console.error(ev.error || ev.message);
     toast('Error: ' + String(ev.message || 'script failure').slice(0, 90));
