@@ -100,6 +100,19 @@ in-game top bar has a ☀/🌙 toggle too. The choice is stored as
 first paint, so a reload does not flash the wrong theme. The game board and its
 sprite art keep their dark neon look in both modes.
 
+### Guest mode
+
+**PLAY AS GUEST** starts a solo run immediately, without an email account. It is
+an isolated in-memory session: the callsign is `GUEST`, save/resume is hidden,
+`Ctrl+S` cannot write a save, best-wave/best-score/Rail progress is not written,
+runs are not posted to account history or the leaderboard, and gems, skins and
+badges stay on a blank transient profile. Chat is hidden and every chat entry
+point (buttons, `Enter`, `C`) is guarded. Rooms and the daily challenge still
+require an email account, so a guest cannot join other players.
+
+Entering guest mode snapshots the signed-out player's local view and restores it
+on exit; it never deletes an existing save or overwrites `castale.meta`.
+
 ### Board size on phones
 
 The map is 30x16 tiles, so on a portrait phone the *width* is the limit: at 412px wide it renders about 408x218. Two changes help:
@@ -139,7 +152,7 @@ The build bar is the busiest part of the HUD, so it adapts rather than shrinking
 
 ### Admin panel
 
-Signing in as an allow-listed email (currently **adamle11046@gmail.com**) reveals a `⚙ ADMIN` button in the in-game top bar.
+Signing in as an allow-listed email (currently **adamle11046@gmail.com**) reveals a `⚙ ADMIN` button in the in-game top bar and a small **ADMIN** side tab that works from the lobby as well.
 
 - **Gate:** the list lives in `castale_admins`, a table with no RLS policies and no grants to `anon`/`authenticated` — only security-definer functions can read it. Every admin RPC calls `castale_require_admin()`, which raises `not_authorised` unless `auth.jwt() ->> 'email'` matches. Hiding the button is cosmetic; the database is the real gate.
 - **Tabs:** *Rooms* (status, privacy, player count; delete a room or purge just its chat), *Accounts* (best wave, games, grant/revoke the Rail tower, reset counters, remove a profile), *Chat* (latest 100 messages across all rooms, purge all), *Scores* (recent runs).
@@ -266,8 +279,9 @@ be dragged out of reach, and **⤢** in the header — or a double-click on the
 header — re-centres it. Buttons inside the header keep working as buttons; their
 presses never start a drag.
 
-On a phone the sheet is also near full-bleed with a sticky header, so it is
-usable before anyone moves it.
+The **ADMIN** side tab (and the in-game `⚙ ADMIN` button) opens the same panel
+from any screen. On a phone the sheet is also near full-bleed with a sticky
+header, so it is usable before anyone moves it.
 
 Hiding the button is only cosmetic. Someone with the URL and no allow-listed session gets `not_authorised` from the database.
 

@@ -61,7 +61,9 @@
         <div class="heroBtns">
           <button id="btnSolo" class="btn primary heroBtn">▶ PLAY SOLO</button>
           <button id="btnMulti" class="btn heroBtn">CREATE / JOIN ROOM</button>
+          <button id="btnGuest" class="btn heroBtn" aria-pressed="false">👤 PLAY AS GUEST</button>
         </div>
+        <p id="guestHint" class="muted small">Guest mode: solo only · no saved progress · no chat.</p>
         <button id="btnSoundPanel" class="btn tiny quietChip">♪ SOUND &amp; MUSIC</button>
         <div id="lobbyMeta" class="lobbyMeta">
           <button id="openCosmetics" class="chipBtn">◈ SKINS &amp; BADGES</button>
@@ -225,7 +227,7 @@
             <li>Launch waves early for bonus gold; bank gold for interest.</li>
             <li>Armour shrugs off Spark — bring <b>Blast</b>, <b>Tox</b> or <b>Rail</b>.</li>
             <li>Buy <b>charms</b> in the shop to change how a run plays.</li>
-            <li>Chat: <kbd>Enter</kbd> in game, quick-chips included.</li>
+            <li data-chat-only>Chat: <kbd>Enter</kbd> in game, quick-chips included.</li>
           </ul>
         </div>
       </div>
@@ -290,7 +292,7 @@
         <button id="btnAttacks" class="chipBtn vsOnly hidden" title="Send a wave (A)">⚔ SEND <kbd>A</kbd></button>
         <button class="chipBtn" id="btnProfile" title="Your callsign — set by your account">👤 <span id="hudProfileName">YOU</span></button>
         <button id="btnSave" class="chipBtn" title="Save (Ctrl+S)">▣ SAVE</button>
-        <button id="btnAdmin" class="chipBtn adminChip hidden" title="Admin panel">⚙ ADMIN</button>
+        <button id="btnAdmin" class="chipBtn adminChip hidden" title="Admin panel — drag its header to move it">⚙ ADMIN</button>
         <button id="btnThemeGame" class="iconBtn" data-theme-toggle="icon" title="Light mode">☀️</button>
       </div>
     </header>
@@ -402,7 +404,7 @@
       <span><kbd>P</kbd> PAUSE</span>
       <span><kbd>M</kbd> MUTE SFX</span>
       <span><kbd>N</kbd> MUSIC</span>
-      <span><kbd>ENTER</kbd> CHAT</span>
+      <span data-chat-only><kbd>ENTER</kbd> CHAT</span>
       <span><kbd>ESC</kbd> CANCEL</span>
     </div>
   </div>
@@ -619,6 +621,9 @@
     <p class="muted small">Music is generated live with the same synth as the sound effects, so there is nothing to download. Press <kbd>N</kbd> to toggle it, <kbd>M</kbd> for effects.</p>
   </div>
 </div>
+
+<!-- admins can open the panel from any screen; the header stays draggable -->
+<button id="adminSide" class="adminSide hidden" title="Open admin panel" aria-label="Open admin panel">⚙ <span>ADMIN</span></button>
 
 <!-- ================= PASSWORD RECOVERY ================= -->
 <div id="recoverModal" class="overlay hidden">

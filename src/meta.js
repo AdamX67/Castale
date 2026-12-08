@@ -91,10 +91,36 @@ const blank = () => ({
 class Meta {
   constructor() {
     this.state = blank();
+    // guest mode is an in-memory session: it must never read or write the
+    // signed-out player's cached cosmetics, gems, badges or runs.
+    this.guest = false;
+    this._guestSnapshot = null;
     this._load();
     // subscribers, not a single slot: several parts of the UI listen
     this._listeners = [];
     this.onChange = fn => { if (typeof fn === 'function') this._listeners.push(fn); return this; };
+  }
+
+  /** Start a throwaway session. The previous local view is restored later. */
+  enterGuest() {
+    if (this.guest) return;
+    this.guest = true;
+    this._guestSnapshot = {
+      ...this.state,
+      owned: [...(this.state.owned || [])],
+      badges: [...(this.state.badges || [])]
+    };
+    this.state = blank();
+    this._emit();
+  }
+
+  leaveGuest({ restore = true } = {}) {
+    if (!this.guest) return;
+    this.guest = false;
+    const snap = this._guestSnapshot;
+    this._guestSnapshot = null;
+    if (restore && snap) this.state = snap;
+    this._emit();
   }
 
   _load() {
@@ -125,6 +151,7 @@ class Meta {
   }
 
   _save() {
+    if (this.guest) return;                     // a guest leaves no trace
     try {
       const { online, ...rest } = this.state;   // online is never persisted
       localStorage.setItem(KEY, JSON.stringify(rest));
@@ -163,6 +190,7 @@ class Meta {
    */
   async syncFromSession(nickname) {
     const nick = String(nickname || '').trim().toLowerCase();
+    if (this.guest) return { ok: false, error: 'Guest mode' };
     if (!nick) { this.signOut(); return { ok: false, error: 'No session' }; }
     try {
       const { data, error } = await supabase.rpc('castale_load_shop');
@@ -243,6 +271,7 @@ class Meta {
   // -- runs ---------------------------------------------------------------
   // Returns { ok, gemsAwarded, badges } or { ok:false, error }.
   async submitRun({ difficulty, wave, score, kills, shatters, durationSec, mode = 'solo' }) {
+    if (this.guest) return { ok: false, guest: true, error: 'Guest runs are not saved' };
     const bad = validateRun({ wave, score, kills, durationSec });
     if (bad) return { ok: false, error: bad };
 

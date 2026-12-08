@@ -54,6 +54,12 @@ export function paintAccountChip() {
   if (chip) {
     chip.classList.toggle('signedIn', s.signedIn);
     const name = $('acName'), sub = $('acSub'), av = $('acAvatar');
+    if (meta.guest) {
+      if (name) name.textContent = 'Guest';
+      if (sub) sub.textContent = 'no saved progress · no chat';
+      if (av) av.textContent = 'G';
+      return;
+    }
     if (name) name.textContent = s.signedIn ? chipLabel() : 'Sign in';
     if (sub) sub.textContent = s.signedIn
       ? `${s.gems} GEMS · WAVE ${s.bestWave} · ${s.online ? 'ONLINE' : 'OFFLINE'}`

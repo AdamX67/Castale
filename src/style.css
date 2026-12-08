@@ -2078,3 +2078,31 @@ html[data-theme="light"] :is(.badgeGlyph, .badgeMark, #hudDiff, .inspHead .glyph
 @media (max-width: 800px) {
   #btnThemeGame { display: none; }
 }
+
+/* ============================ guest mode ============================
+   A guest run is deliberately ephemeral: hide every affordance that implies
+   persistence or a chat session. The JS also guards each path, so a hotkey
+   cannot reach them. */
+body.guest :is(.chatFab, .chatPanel, .chatBackdrop, #btnSave, #resumeCard, [data-chat-only]) {
+  display: none !important;
+}
+#guestHint { margin: 10px 0 0; max-width: 62ch; }
+
+/* ======================= admin side opener ==========================
+   The panel is still draggable by its header; this edge tab makes it
+   reachable from the lobby and from narrow screens without hunting through
+   the game top bar. It only becomes visible after the admin RPC succeeds. */
+.adminSide {
+  position: fixed; right: 0; top: 50%; transform: translateY(-50%);
+  z-index: 30; display: inline-flex; align-items: center; gap: 6px;
+  padding: 10px 8px; border: 1px solid var(--line); border-right: 0;
+  border-radius: 9px 0 0 9px; background: var(--panel2); color: var(--amber);
+  font: 700 10px/1 var(--mono); letter-spacing: 0.14em;
+  writing-mode: vertical-rl; cursor: pointer;
+  box-shadow: 0 10px 30px -16px #000;
+}
+.adminSide:hover { background: var(--panel); border-color: rgba(255, 207, 122, 0.55); }
+.adminSide span { letter-spacing: 0.18em; }
+@media (max-width: 760px) {
+  .adminSide { top: auto; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+}
