@@ -96,6 +96,7 @@ The map is 30x16 tiles, so on a portrait phone the *width* is the limit: at 412p
 - The shell is sized with `100dvh`, not `100vh`: on iOS/iPadOS `100vh` is the *largest* viewport (Safari toolbars hidden), so a `100vh` grid pushed the dock under the chrome. Every region of the game grid now has a named area — top bar, board, dock, hotkeys — and the dock owns its own grid (charms, powers + controls, tower strip). Auto-placed children used to create implicit columns and a 24px dock row; on a phone the board was 53px wide.
 - A **zoom** button joins the controls on touch screens (100% → 150% → 200%, remembered in `localStorage`). Zoomed in, the board expands past the stage and pans. The zoom is applied by `Renderer.resize()` — the old CSS `width: var(--board-zoom)` was overridden by the renderer's inline pixels, so the button did nothing.
 - The canvas backing store follows the rendered size and device pixel ratio, and re-measures on `ResizeObserver`, `visualViewport` (Safari toolbar/keyboard), orientation and `castale:orientation`. It writes both axes, so a stale measurement can never squash one axis of the art.
+- Sprite panels use `background-size: contain`, never `100% 100%`. The tower dock's square icons and the shop's wide button art therefore scale uniformly and centre in their cards; stretching them into a wide, short box flattened the towers.
 
 ### Tower dock on small screens
 

@@ -170,7 +170,10 @@ kbd {
 .sqBtn.quiet { color: var(--dim2); }
 .sqBtn { padding: 0; overflow: hidden; background: none; border: none; }
 .sqBtn:hover { border: none; }
-.sqBtn .icSprite { display: block; width: 44px; height: 44px; background-size: 100% 100%; }
+.sqBtn .icSprite {
+  display: block; width: 44px; height: 44px;
+  background-size: contain; background-position: center; background-repeat: no-repeat;
+}
 .sqBtn.primary .icSprite, .sqBtn.primary { background-color: transparent; }
 .sqBtn.ready { filter: drop-shadow(0 0 12px rgba(94,233,255,0.75)); animation: readyPulse 1.8s ease-in-out infinite; }
 @keyframes readyPulse { 0%,100% { filter: drop-shadow(0 0 6px rgba(94,233,255,0.5)); } 50% { filter: drop-shadow(0 0 16px rgba(255,92,240,0.7)); } }
@@ -514,8 +517,11 @@ p { line-height: 1.55; }
 .towerCard.locked { opacity: 0.75; cursor: not-allowed; }
 .towerCard.locked:hover { transform: none; border-color: var(--line2); }
 .towerCard .tsprite {
-  display: block; width: 100%; height: 42px; background-size: 100% 100%;
-  background-repeat: no-repeat; margin: -2px 0 -2px;
+  /* The dock art is a square icon. `100% 100%` stretched it into the card's
+     wide, short box — the tower looked flattened, especially on a phone.
+     `contain` scales it once, uniformly, and centres it in the panel. */
+  display: block; width: 100%; height: 42px; background-size: contain;
+  background-position: center; background-repeat: no-repeat; margin: -2px 0 -2px;
 }
 .towerCard .tinfo { display: flex; align-items: center; justify-content: center; }
 .towerCard .lockIc {
@@ -591,7 +597,12 @@ p { line-height: 1.55; }
 }
 .shopTile:hover { border-color: var(--accent); background: rgba(142, 124, 255, 0.08); }
 .shopTile.locked { opacity: 0.7; }
-.shopTile .tileSprite { display: block; height: 46px; background-size: 100% 100%; background-repeat: no-repeat; margin-bottom: 6px; }
+.shopTile .tileSprite {
+  /* Same rule as the dock: scale the button art uniformly instead of pulling
+     a 190x54 image into whatever aspect the grid cell happens to have. */
+  display: block; height: 46px; background-size: contain;
+  background-position: center; background-repeat: no-repeat; margin-bottom: 6px;
+}
 .shopTile .stHead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .shopTile .stHead b { font-size: 12.5px; letter-spacing: 0.12em; text-transform: uppercase; }
 .shopTile .stCost { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--amber); font-weight: 700; }
