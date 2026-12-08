@@ -966,9 +966,12 @@ export function towerIconDataURL(type, level = 1, { locked = false } = {}) {
   if (!set) return '';
   x.save();
   if (locked) x.globalAlpha = 0.45;
-  // platform sits under the turret, like on the board
+  // Platform and turret are both square art on the board, so they must be
+  // drawn square here too. Drawing the platform into a wide, short rectangle
+  // (and then letting CSS stretch the whole icon into a dock card) flattened
+  // the tower twice over.
   const pw = S * 0.78;
-  x.drawImage(set.platform, (S - pw) / 2, S * 0.34, pw, S * 0.46);
+  x.drawImage(set.platform, (S - pw) / 2, S - pw, pw, pw);
   const tw = S * 0.62;
   x.drawImage(set.turret, (S - tw) / 2, S * 0.06, tw, tw);
   x.restore();
