@@ -78,16 +78,18 @@ Four settings, chosen in the lobby and remembered per device. Everything is one 
 - Best waves are recorded **per difficulty** in `localStorage` (`castale.best.<mode>`); the hero stat reads `NIGHTMARE · W7`. Scores are reported with the mode appended, e.g. `solo:hard`.
 - The choice is written into saves, so a resumed run keeps its difficulty, and a single dumb build-everything bot reaches waves 25 / 20 / 10 / 5 on easy → nightmare — the ladder is real, not cosmetic.
 
-### Two maps
+### Four maps
 
 | Map | Grid | Notes |
 | --- | --- | --- |
 | **The Long Road** | 30 × 16 (1320×704) | the original wide board; desktop default |
 | **The Spiral Keep** | 16 × 24 (704×1056) | portrait board that winds down to the keep; phone default |
+| **The Cascade** | 18 × 26 (792×1144) | second portrait board with short switchbacks and an air shortcut |
+| **Serpent Circuit** | 26 × 18 (1144×792) | double switchback — one tower covers two lanes |
 
 `MAPS` in `config.js` builds each map from `{ cols, rows, path, air }` — axis-aligned segments only (a diagonal throws instead of hanging). `MAP.current` is the board in play: the engine caches per-map path lengths, and the renderer reads its width, grid, lane and core through it, so adding a map is a config entry rather than a code change.
 
-Map choice is a three-way picker in the lobby — **Auto**, **30 × 16**, **16 × 24** — persisted in `localStorage`. Auto picks the board that fits the *stage* (`fitMapToStage`): the tall board for a genuinely portrait stage (a phone played upright, an iPad in portrait or Split View), and the wide board for a landscape stage — including the rotated phone shell, whose element box is landscape even though the phone is upright. An explicit pick still has to fit the stage; custom and community maps keep their author's grid, a resumed run keeps its own map, and the map key is written into saves.
+Map choice is a five-way picker in the lobby — **Auto**, **30 × 16**, **16 × 24**, **18 × 26**, **26 × 18** — persisted in `localStorage`. Auto picks the board that fits the *stage* (`fitMapToStage`): the tall board for a genuinely portrait stage (a phone played upright, an iPad in portrait or Split View), and the wide board for a landscape stage — including the rotated phone shell, whose element box is landscape even though the phone is upright. An explicit pick still has to fit the stage; custom and community maps keep their author's grid, a resumed run keeps its own map, and the map key is written into saves.
 
 ### Board size on phones
 
@@ -207,12 +209,13 @@ Room codes are **four letters** (`ABCD`), entered case-insensitively; links shar
 
 ## Maps & the map editor
 
-Three presets ship with the game:
+Four presets ship with the game:
 
 | Map | Grid | Character |
 | --- | --- | --- |
 | **The Long Road** | 30 × 16 | the original wide board |
 | **The Spiral Keep** | 16 × 24 | portrait board for phones |
+| **The Cascade** | 18 × 26 | second portrait board; short switchbacks and an air shortcut |
 | **Serpent Circuit** | 26 × 18 | double switchback — one tower covers two lanes |
 
 **MAP EDITOR** (lobby → Map picker) lets you click tiles to draw a lane on a 20×16, 26×18, 16×24 or 30×16 grid. Clicking off-axis is split into two straight runs automatically, so you can never author a diagonal; undo, clear and a live tile/validity readout sit under the canvas. **TEST RUN** drops you straight onto your own map. **PUBLISH** wraps the path as jsonb and posts it to `castale_maps` — validation runs client-side (`validateMapDef`) *and* the server rejects anything with fewer than 2 points, more than 64, or a bad name. Publishing earns the **Map Architect** badge.
@@ -393,10 +396,10 @@ the *input* is un-rotated, in `Renderer.clientToModel()`. A tap is mapped throug
 the rotated screen box back into model space, so it hits the tile the player is
 looking at, and the range preview and aimed powers follow the same path.
 
-The map picker follows the stage as well (`fitMapToStage`): the tall 16x24 board
-is kept only for a genuinely portrait stage, and a wide preset picked on an
-upright phone is swapped for the wide/tall board that actually fits instead of
-being crushed. Custom and community maps keep their author's grid.
+The map picker follows the stage as well (`fitMapToStage`): a portrait preset is
+kept only for a genuinely portrait stage, and a wide preset picked on an
+upright phone is swapped for the wide/portrait board that actually fits instead
+of being crushed. Custom and community maps keep their author's grid.
 
 **iPads are not big phones.** A tablet keeps the normal responsive layout: it is
 never rotated, even in a 507px Split View window, because it has the height for
